@@ -40,9 +40,11 @@ function save(map,m,local){
  if(delta.length){write(journal,JSON.stringify(delta));replay();}
 }
 const loc=(seq,id)=>{const x=seq.find(x=>x.id===id);if(!x)throw Error('找不到编号 '+id);return x;};
+function latestMaterial(s){const activity=new Map();for(const row of s.history?.sentences||[]){const old=activity.get(row.pid)||'';if(row.at>old)activity.set(row.pid,row.at);}const stamp=p=>p.lastReadAt||activity.get(p.id)||(p.lastSentence?p.updatedAt:'')||'';return s.materials.slice().sort((a,b)=>stamp(b).localeCompare(stamp(a))||b.createdAt.localeCompare(a.createdAt))[0]||null;}
+function unreadInfo(p){const read=new Set(p.readIds||[]);const list=p.sentences.filter(x=>C.hasLetters(x.text));const readIds=list.filter(x=>read.has(x.id)).map(x=>x.id);const first=list.find(x=>!read.has(x.id));return {list,readIds,first,unreadCount:list.length-readIds.length};}
 const brief=t=>({id:t.id,title:t.title,instruction:t.instruction,status:t.status,hintLevel:t.maxHintLevel,draft:t.draft});
 async function main(){
- if(cmd==='help'){return 'init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify';}
+ if(cmd==='help'){return 'init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
  if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
  if(cmd==='where')return shard(...args);
  if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
@@ -78,6 +80,29 @@ async function main(){
    case 'summary':result=A.index(s,m.account,map);mutate=false;break;
    case 'inbox':result=[];mutate=false;break;
    case 'verify':result={valid:true,records:map.size,metrics:C.studyProgress(s)};mutate=false;break;
+   case 'unread':{
+    const p=args[0]?loc(s.materials,args[0]):latestMaterial(s);if(!p)throw Error('没有文章');
+    const u=unreadInfo(p);result={material:p.id,title:p.title,total:u.list.length,read:u.readIds,firstUnread:u.first?{id:u.first.id,text:u.first.text}:null,unreadCount:u.unreadCount};mutate=false;break;
+   }
+   case 'status':{
+    const index=A.index(s,m.account,map),p=latestMaterial(s);let current=null;
+    if(p){const u=unreadInfo(p);current={material:p.id,title:p.title,read:u.readIds.length,total:u.list.length,firstUnread:u.first?{id:u.first.id,text:u.first.text}:null};}
+    result={metrics:index.metrics,lastReadingAt:index.lastReadingAt||null,current,pendingRequests:index.pendingRequests||[]};mutate=false;break;
+   }
+   case 'words':{
+    result=s.learning.filter(x=>['learning','encountered'].includes(x.status)).sort((a,b)=>Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,limit).map(x=>({id:x.id,lemma:x.lemma,reading:x.reading,sense:x.sense||x.meaning,status:x.status,seenCount:x.seenCount,confidence:x.confidence}));mutate=false;break;
+   }
+   case 'lookup':{
+    const q=args[0];if(!q)throw Error('请给出要查的词');
+    const exact=[],partial=[];
+    for(const x of s.learning){if(x.lemma===q||x.reading===q)exact.push(x);else if((x.lemma||'').includes(q)||(x.reading||'').includes(q))partial.push(x);}
+    result=[...exact,...partial].slice(0,8).map(x=>({id:x.id,lemma:x.lemma,reading:x.reading,sense:x.sense||x.meaning,status:x.status,seenCount:x.seenCount,confidence:x.confidence,examples:(x.examples||[]).slice(0,2)}));mutate=false;break;
+   }
+   case 'materials':{
+    const activity=new Map();for(const row of s.history?.sentences||[]){const old=activity.get(row.pid)||'';if(row.at>old)activity.set(row.pid,row.at);}
+    const stamp=p=>p.lastReadAt||activity.get(p.id)||(p.lastSentence?p.updatedAt:'')||'';
+    result=s.materials.slice().sort((a,b)=>stamp(b).localeCompare(stamp(a))||b.createdAt.localeCompare(a.createdAt)).map(p=>{const u=unreadInfo(p);return {id:p.id,title:p.title,createdAt:p.createdAt,lastReadAt:p.lastReadAt||activity.get(p.id)||null,completed:!!p.completedAt,read:u.readIds.length,total:u.list.length,firstUnread:u.first?u.first.id:null};});mutate=false;break;
+   }
    case 'prepare-news':{
     const text=args[0]?read(args[0]):'',ctx=C.buildLearningContext(s,text);
     result={profile:s.profile,instructions:s.settings.study.news,learning:ctx.data,recent_topics:s.materials.slice(-5).map(p=>p.title)};mutate=false;break;
