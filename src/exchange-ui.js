@@ -24,16 +24,37 @@ function applyReplica(rows){
 function planSync(delay=4500){
   if(!exchange.client)return;clearTimeout(exchange.timer);exchange.timer=setTimeout(()=>syncNow(false),delay);
 }
-function canApplySync(){return !job&&!ui.outputSubmitLock&&!ui.outputReviewLock&&!ui.outputGenerateLock&&!ui.chat&&(!ui.modal||ui.modal==='exchange'||ui.modal?.type==='exchange')&&!(document.activeElement?.matches('textarea,input:not([type=button]),select'));}
+function canApplySync(){
+  if(job||ui.outputSubmitLock||ui.outputReviewLock||ui.outputGenerateLock)return false;
+  if(ui.modal?.type==='chat')return true;
+  const editing=document.activeElement?.matches('textarea,input:not([type=button]):not([type=checkbox]),select');
+  return !editing&&(!ui.modal||['exchange','agent-inbox','read-complete'].includes(ui.modal.type));
+}
+function refreshSyncedView(){
+  if(ui.chat){
+    const p=getMaterial(ui.chat.pid),t=p?.chats.find(x=>x.id===ui.chat.thread.id);
+    if(t)ui.chat.thread=t;else if(!p||ui.chat.thread.messages.length)ui.chat=null;
+  }
+  if(ui.modal?.type==='chat'){refreshChat();return;}
+  if(ui.modal?.type==='agent-inbox'){
+    const unchecked=[...document.querySelectorAll('input[name="agent-selected"]:not(:checked)')].map(x=>x.value);
+    requestDialog();for(const el of document.querySelectorAll('input[name="agent-selected"]'))if(unchecked.includes(el.value))el.checked=false;
+    return;
+  }
+  if(ui.modal?.type==='read-complete'){
+    const event=state.history.finishHooks.find(e=>e.id===ui.modal.pid);
+    if(event)finishDialog(event);else closeModal();return;
+  }
+  if(!ui.modal)render(true);
+}
 async function syncNow(manual=true){
   if(!exchange.client)return;if(exchange.busy){planSync(2400);return;}
-  if(!canApplySync()&&!manual){planSync(9000);return;}
   const client=exchange.client;exchange.busy=true;exchange.note='正在同步…';syncIndicator();
   try{
     captureExchange();
     const result=await client.sync(exchange.rows,exchange.hashes,(rows,id)=>archive.index(archive.materialize(rows,state),id,rows),()=>exchange.client===client);
     if(exchange.client!==client)return;
-    if(!canApplySync()&&!manual){planSync(9000);return;}
+    if(!canApplySync()&&!manual){exchange.note='已发送，结束编辑后接收更新';planSync(15000);return;}
     captureExchange();const rows=archive.fromRows(exchange.rows.values());
     archive.applyPacket(rows,archive.packet(result.map,client.account),client.account);
     const before=JSON.stringify([...exchange.rows.values()].sort(rowOrder));
@@ -42,7 +63,7 @@ async function syncNow(manual=true){
     if(after!==JSON.stringify([...result.map.values()].sort(rowOrder)))planSync(1500);
     exchange.hashes=result.hashes;exchange.note='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
     captureExchange();await db.save(state);
-    if(before!==after&&!ui.modal)render(true);
+    if(before!==after)refreshSyncedView();
   }catch(err){exchange.note='更改已留在本机。'+err.message;if(manual)toast(exchange.note,true);}
   finally{exchange.busy=false;syncIndicator();}
 }
@@ -90,7 +111,7 @@ async function fillStudy(pid='',finished=null){
 }
 function finishDialog(event){
  const m=event.metrics;
- showModal('读完了这一篇','<p>'+esc(event.reply||('连续阅读 '+m.streak+' 天，累计 '+m.passages+' 篇、'+m.words+' 词次。'))+'</p>'+(event.practice?queuePanel():''),modalFooter('<button class="button secondary" data-action="close-modal">继续阅读</button>'),{type:'read-complete'});
+ showModal('读完了这一篇','<p>'+esc(event.reply||('连续阅读 '+m.streak+' 天，累计 '+m.passages+' 篇、'+m.words+' 词次。'))+'</p>'+(event.practice?queuePanel():''),modalFooter('<button class="button secondary" data-action="close-modal">继续阅读</button>'),{type:'read-complete',pid:event.id});
 }
 function onReadFinished(p,prior){
  if(prior)return;const event=state.history.finishHooks?.find(x=>x.id===p.id);if(event&&(event.instruction||event.practice))fillStudy(p.id,event);
@@ -146,6 +167,9 @@ async function exchangeForm(form){
  }
  return false;
 }
+setInterval(()=>{
+  if(!document.hidden&&exchange.client&&!exchange.busy&&state?.requests.some(r=>!r.doneAt))syncNow(false);
+},45000);
 window.addEventListener('online',()=>planSync(250));
 window.addEventListener('focus',()=>planSync(1000));
 

@@ -5,7 +5,7 @@
 | 入口 | 用法 |
 | --- | --- |
 | 本地阅读器 | [下载单文件 HTML](https://github.com/MonyeHi/yomu/raw/refs/heads/main/docs/index.html)，保存到手机，用 Chrome 打开。 |
-| GitHub Pages | 开启 Pages 以后，使用 [在线阅读器](https://monyehi.github.io/yomu/)。公开网页按当前浏览器保存档案。 |
+| GitHub Pages | 直接打开 [在线阅读器](https://monyehi.github.io/yomu/)。公开网页按当前浏览器保存档案。 |
 | Agent | 安装 [study-with-yomu](skills/study-with-yomu)。在对话里说“按我的学习记录选一篇日语新闻”或“处理我的 Yomu 待办”。 |
 
 ### 安装和使用
@@ -31,4 +31,4 @@ node skills/study-with-yomu/scripts/yomu.cjs sync
 
 ### 构建和发布
 
-运行 `python3 scripts/build.py` 和 `node --test tests/*.test.cjs`。本地网页和线上网页来自同一构建。GitHub 仓库的 **Settings → Pages → Deploy from a branch** 选择 **main /docs**。部署只需要程序仓库；学习档案始终放在当前用户的私有仓库或自己的设备上。
+运行 `python3 scripts/build.py` 和 `node --test tests/*.test.cjs`。本地网页和线上网页来自同一构建。本仓库发布分支为 `gh-pages`。提交构建后，可用 `sh scripts/publish-pages.sh` 发布同一版本。自己的仓库也可在 **Settings → Pages → Deploy from a branch** 选择 **main /docs**。部署只需要程序仓库；学习档案始终放在当前用户的私有仓库或自己的设备上。

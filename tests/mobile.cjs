@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
  async function page(url){const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https/.test(r.url()))remote.push(r.url());});await p.goto(url);await p.locator('#main h1').first().waitFor();return p;}
  async function click(p,action){await p.locator('[data-action="'+action+'"]:visible').first().click({timeout:5000});}
  async function download(p,action,name){const wait=p.waitForEvent('download');await click(p,action);const d=await wait;assert.equal(d.suggestedFilename(),name);const f=path.join(tmp,name);await d.saveAs(f);return JSON.parse(await fs.readFile(f,'utf8'));}
- async function importFile(p,name,data){const f=path.join(tmp,name);await fs.writeFile(f,JSON.stringify(data));await p.locator('#backup-file').setInputFiles(f);await click(p,'exchange-apply');}
+ async function importFile(p,name,data){const f=path.join(tmp,name);await fs.writeFile(f,JSON.stringify(data));await p.locator('#backup-file').setInputFiles(f);await click(p,'exchange-apply');await p.locator('[data-action=exchange-apply]').waitFor({state:'hidden'});}
  try{
   const p=await page('file://'+html);
   await p.goto('file://'+html+'#settings');await p.locator('#agent-study-form').waitFor();

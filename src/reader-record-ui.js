@@ -1,8 +1,10 @@
 ui.learningPage=1;ui.readerMenuVisible=true;ui.readerConfigOpen=false;ui.mergePlan=[];
 
 function chatThinkingHTML(c){
-  if(job?.kind!=='chat'||job.chatId!==c.id||job.responseReady)return '';
-  return '<article id="chat-thinking" class="chat-thinking" role="status" aria-live="polite"><div class="chat-role">'+icon('spark')+'Yomu 老师</div><div class="thinking-line"><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>AI 正在思考</strong></div><p class="thinking-detail">'+esc(job.detail||'结合原句和你的学习档案')+'</p></article>';
+  const pending=state.requests.filter(r=>r.type==='chat'&&!r.doneAt&&r.meta.tid===c.id);
+  if(!pending.length)return '';
+  return '<div class="chat-thinking" role="status"><p>'+icon('chat')+' 已保存提问，等待 Agent 回复</p><button class="button secondary small" data-action="exchange-send" data-id="'+esc(pending[0].id)+'">导出这轮提问</button></div>';
+
 }
 function chatSourceHTML(c){const context=chatSentenceContext(getMaterial(ui.chat?.pid),c);if(!c.selection&&!context.selected_sentence)return '';return '<details class="chat-selection"'+(!c.messages.length?' open':'')+'><summary>原文上下文</summary>'+(c.selection?'<blockquote class="chat-context" lang="ja">'+esc(c.selection)+'</blockquote>':'')+(context.selected_sentence&&context.selected_sentence.trim()!==c.selection?.trim()?'<div class="source-sentence"><small>这个词所在的句子</small><blockquote class="chat-context" lang="ja">'+esc(context.selected_sentence)+'</blockquote></div>':'')+'</details>';}
 function entryMetadataFieldsHTML(raw){return '<div class="field-row"><div class="field"><label for="entry-jlpt">JLPT 难度（估计）</label><select id="entry-jlpt" name="jlpt"><option value="">未确定</option>'+['N5','N4','N3','N2','N1'].map(v=>'<option value="'+v+'"'+(raw.jlpt===v?' selected':'')+'>'+v+'</option>').join('')+'</select></div>'+(raw.kind!=='grammar'&&ui.entry?.pid&&ui.entry.sid?'<div class="field"><label for="entry-furigana">文中形式的读音</label><input id="entry-furigana" name="furigana" maxlength="200" lang="ja" value="'+esc(raw.furigana||'')+'"><p class="field-help">只修改这句中的注音，原文保持原样。</p></div>':'')+'</div>';}
