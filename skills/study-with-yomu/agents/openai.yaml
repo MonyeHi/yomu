@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yomu 日语阅读与输出"
+  short_description: "Read Japanese news, track learning, and practise writing"
+  default_prompt: "用 $study-with-yomu 找一篇适合我的日语新闻，接着上次的学习档案练习。"

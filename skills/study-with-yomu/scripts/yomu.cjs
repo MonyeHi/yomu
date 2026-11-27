@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
+const C=require('./app.js'),A=require('./archive.js')(C);
+globalThis.crypto??=crypto.webcrypto;
+const args=process.argv.slice(2);
+function flag(name,fallback=''){const i=args.indexOf('--'+name);if(i<0)return fallback;if(i+1>=args.length)throw Error('缺少 --'+name+' 的值');return args.splice(i,2)[1];}
+const root=path.resolve(flag('dir',process.env.YOMU_HOME||path.join(os.homedir(),'.local','share','yomu')));
+const fields=flag('fields').split(',').filter(Boolean),limit=Math.max(1,Math.min(100,Number(flag('limit','12'))||12));
+const cmd=args.shift()||'help',clock=()=>new Date().toISOString(),print=x=>console.log(JSON.stringify(x,null,2));
+const file=p=>path.join(root,p),read=p=>fs.readFileSync(p,'utf8'),json=p=>JSON.parse(read(p));
+const metaPath=file('.yomu-device.json'),indexPath='archive/v1/index.json',journal=file('.yomu-journal'),lock=file('.yomu-lock');
+function write(p,t){fs.mkdirSync(path.dirname(p),{recursive:true,mode:0o700});const tmp=p+'.tmp-'+crypto.randomUUID();fs.writeFileSync(tmp,t,{mode:0o600});fs.renameSync(tmp,p);}
+function replay(){if(!fs.existsSync(journal))return;for(const [p,data] of JSON.parse(read(journal))){if(!(p==='.yomu-device.json'||p===indexPath||/^archive\/v1\/[a-zA-Z-]+\/[0-9a-f]\.jsonl$/.test(p)))throw Error('损坏的写入日志');write(file(p),data);}fs.unlinkSync(journal);}
+function lockArchive(){
+ fs.mkdirSync(root,{recursive:true,mode:0o700});
+ for(let i=0;i<3;i++){
+  try{fs.writeFileSync(lock,JSON.stringify({pid:process.pid}),{flag:'wx',mode:0o600});return;}catch(e){if(e.code!=='EEXIST')throw e;}
+  let owner;try{owner=json(lock).pid;}catch{throw Error('档案正被打开，请稍后重试。');}
+  if(!Number.isInteger(owner)||owner<=0)throw Error('无效锁文件。');
+  try{process.kill(owner,0);}catch(e){if(e.code==='ESRCH'){fs.unlinkSync(lock);continue;}throw e;}
+  throw Error('另一个 Yomu 操作正在写入，请稍后重试。');
+ }throw Error('档案正在使用。');
+}
+function select(obj){return fields.length?Object.fromEntries(fields.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,obj[k]])):obj;}
+function shard(kind,id){if(!A.kinds.has(kind)||!id)throw Error('请给出有效记录类型和编号。');return A.part(kind,id);}
+function loadPart(part){return fs.existsSync(file(part))?A.readLines(read(file(part))):[];}
+function one(kind,id){const row=loadPart(shard(kind,id)).find(r=>r.id===id);return A.alive(row)?row.data:null;}
+function allowed(kind,d){if(d?.contextEnabled===false)return false;if(kind==='message')return one('thread',d.tid)?.contextEnabled!==false;return true;}
+function paths(kind){const dir=file('archive/v1/'+kind);return fs.existsSync(dir)?fs.readdirSync(dir).filter(x=>/^[a-f0-9]\.jsonl$/.test(x)).map(x=>'archive/v1/'+kind+'/'+x):[];}
+function loadMap(){return A.fromRows([...A.kinds].flatMap(k=>paths(k)).flatMap(loadPart));}
+function meta(){
+ if(fs.existsSync(metaPath))return json(metaPath);
+ return {device:crypto.randomUUID(),account:fs.existsSync(file(indexPath))?(json(file(indexPath)).account||''):'',cursor:'',lastFrom:'',hashes:{}};
+}
+function save(map,m,local){
+ const canonical=C.sanitizeState(C.backupObject(local));
+ const files=A.shards(map);files.set(indexPath,JSON.stringify(A.index(canonical,m.account,map),null,2)+'\n');files.set('.yomu-device.json',JSON.stringify(m)+'\n');
+ const delta=[...files].filter(([name,body])=>!fs.existsSync(file(name))||read(file(name))!==body);
+ if(delta.length){write(journal,JSON.stringify(delta));replay();}
+}
+const loc=(seq,id)=>{const x=seq.find(x=>x.id===id);if(!x)throw Error('找不到编号 '+id);return x;};
+const brief=t=>({id:t.id,title:t.title,instruction:t.instruction,status:t.status,hintLevel:t.maxHintLevel,draft:t.draft});
+async function main(){
+ if(cmd==='help'){return 'init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify';}
+ if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
+ if(cmd==='where')return shard(...args);
+ if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
+ lockArchive();
+ try{
+  replay();const m=meta();
+  if(cmd==='get'){
+   const d=one(...args);return d&&allowed(args[0],d)?select(d):null;
+  }
+  if(cmd==='find'){
+   const [kind,field,pattern]=args;if(!A.kinds.has(kind)||!field||pattern==null)throw Error('find 需要类型、字段、正则');
+   const regex=new RegExp(pattern,'iu'),out=[];
+   for(const p of paths(kind))for(const r of loadPart(p))if(A.alive(r)&&allowed(kind,r.data)&&Object.hasOwn(r.data,field)&&regex.test(String(r.data[field]))&&out.length<limit)out.push(select({id:r.id,...r.data}));return out;
+  }
+  if(cmd==='request'){
+   const r=one('request',args[0]);if(!r)throw Error('找不到请求');const s=C.freshState();
+   for(const [k,id] of [['prompts',Object.keys(s.settings.prompts)],['study',Object.keys(s.settings.study)]])for(const n of id){const d=one('preference',k+'.'+n);if(d)s.settings[k][n]=d.value;}
+   return C.agentRequest(s,r);
+  }
+  if(cmd==='inbox'&&fs.existsSync(file(indexPath)))return json(file(indexPath)).pendingRequests||[];
+  if(cmd==='summary'&&fs.existsSync(file(indexPath))){
+    const i=json(file(indexPath)),metrics={...(i.metrics||{})};
+    if(i.lastReadingAt&&metrics.streak){
+      const day=x=>Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:metrics.timeZone||'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x)));
+      if(day(Date.now())-day(i.lastReadingAt)>86400000)metrics.streak=0;
+    }return {metrics,lastReadingAt:i.lastReadingAt||null,latestMaterial:i.latestMaterial,nextTasks:i.nextTasks||[],pendingRequests:i.pendingRequests||[]};
+  }
+  let map=loadMap(),s=A.materialize(map,C.freshState());
+  const before=new Map([...A.project(s)].map(([k,r])=>[k,structuredClone(r)]));
+  let result,mutate=true;
+  switch(cmd){
+   case 'init':result={ready:true};break;
+   case 'summary':result=A.index(s,m.account,map);mutate=false;break;
+   case 'inbox':result=[];mutate=false;break;
+   case 'verify':result={valid:true,records:map.size,metrics:C.studyProgress(s)};mutate=false;break;
+   case 'prepare-news':{
+    const text=args[0]?read(args[0]):'',ctx=C.buildLearningContext(s,text);
+    result={profile:s.profile,instructions:s.settings.study.news,learning:ctx.data,recent_topics:s.materials.slice(-5).map(p=>p.title)};mutate=false;break;
+   }
+   case 'config':{
+    const key=args[0],p=s.settings.study;if(!key){result=p;mutate=false;break;}
+    const group=key.startsWith('prompts.')?s.settings.prompts:p,k=key.replace(/^prompts\./,'');if(!Object.hasOwn(group,k))throw Error('未知偏好 '+key);
+    if(args.length>1){let val=args.slice(1).join(' ');if(typeof group[k]==='boolean'){if(!['true','false'].includes(val))throw Error('布尔值为 true 或 false');val=val==='true';}
+     if(k==='timeZone')new Intl.DateTimeFormat('en',{timeZone:val});if(k==='theme'&&!['paper','indigo','bamboo'].includes(val))throw Error('未知配色');
+     group[k]=typeof val==='string'?val.slice(0,12000):val;
+    }else mutate=false;result={[key]:group[k]};break;
+   }
+   case 'add':{
+    const text=read(args[0]);if(!C.hasLetters(text)||[...text].length>6000)throw Error('请提供 1–6000 字的日语原文。');
+    const p=C.makeMaterial(args.slice(1).join(' '),text);s.materials.push(p);
+    result={material:p.id,title:p.title,requests:C.askAnalysis(s,p).map(x=>x.id)};break;
+   }
+   case 'read':{const p=loc(s.materials,args[0]);loc(p.sentences,args[1]);C.creditSentence(s,p,args[1]);result=C.studyProgress(s);break;}
+   case 'finish':{
+    const p=loc(s.materials,args[0]);C.markComplete(s,p);const e=loc(s.history.finishHooks,p.id);if(e.instruction&&!e.answeredAt)C.askFinish(s,e);if(e.practice)C.ensureQueue(s,p.id);result={progress:e.metrics,reply:e.reply,requests:s.requests.filter(x=>!x.doneAt).map(x=>({id:x.id,type:x.type}))};break;
+   }
+   case 'tasks':C.ensureQueue(s,args[0]);result=C.queueSlots(s).map(x=>brief(x.pending));break;
+   case 'hint':{const t=loc(s.output.tasks,args[0]);C.revealOutputHint(s,t.id);result={level:t.maxHintLevel,hints:t.hints.slice(0,t.maxHintLevel)};break;}
+   case 'draft':{const t=loc(s.output.tasks,args[0]);t.draft=args.slice(1).join(' ').slice(0,2000);t.updatedAt=clock();result=brief(t);break;}
+   case 'submit':{const t=loc(s.output.tasks,args[0]),value=args.slice(1).join(' ')||t.draft;const a=s.output.attempts.find(x=>x.taskId===t.id&&x.status==='pending'&&x.answer===value)||C.createOutputAttempt(s,t.id,value);
+    const r=C.askGrade(s,a.id);result=C.agentRequest(s,r);break;}
+   case 'answer':{const packet={format:'yomu-replies',version:1,account:m.account,replies:[{id:args[0],data:json(args[1])}]};const changed=C.acceptReplies(s,packet,m.account);result={applied:changed};break;}
+   case 'ask':{const [pid,sid,q,tid]=args,p=loc(s.materials,pid),t=tid?loc(p.chats,tid):{sentenceId:sid==='-'?'':loc(p.sentences,sid).id,selection:'',messages:[]};const r=C.askChat(s,p,t,q);result={threadId:t.id,...C.agentRequest(s,r)};break;}
+   case 'save-record':{const raw=json(args[0]),original=args[1]?loc(s.learning,args[1]):{};if(!raw||!(raw.lemma||original.lemma))throw Error('缺少 lemma');const item=C.saveManualLearning(s,{...original,...raw},{id:args[1]||null});if(typeof raw.contextEnabled==='boolean')C.setContextEnabled(item,raw.contextEnabled);result={id:item.id,lemma:item.lemma,sense:item.sense};break;}
+   case 'delete-record':C.removeLearningRecords(s,[loc(s.learning,args[0]).id]);result={removed:args[0]};break;
+   case 'merge':{if(args.length<2)throw Error('请选择保留项和待合并项');C.mergeSenseRecords(s,args[0],args.slice(1),{allowKindChange:true});result={kept:args[0]};break;}
+   case 'import':{
+    const pack=json(args[0]);
+    if(pack.format==='yomu-news'){const p=C.importNews(s,pack);result={material:p.id,title:p.title};}
+    else if(pack.format==='yomu-replies')result={applied:C.acceptReplies(s,pack,m.account)};
+    else if(pack.format==='yomu-update'){A.applyPacket(map,pack,m.account);s=A.materialize(map,s);if(!m.account&&pack.account)m.account=pack.account;save(map,m,s);return {imported:pack.rows.length};}
+    else {s=C.mergeBackup(s,pack,true);result={materials:s.materials.length,learning:s.learning.length};}break;
+   }
+   case 'export':{
+    let pack=A.packet(map,m.account,m.cursor);if(pack.rows.length){m.lastFrom=m.cursor;m.cursor=pack.rows.map(A.newest).sort().at(-1);}else pack=A.packet(map,m.account,m.lastFrom);
+    write(path.resolve(args[0]),JSON.stringify(pack,null,2));save(map,m,s);return {file:path.resolve(args[0]),rows:pack.rows.length};
+   }
+   case 'backup':write(path.resolve(args[0]),JSON.stringify(C.backupObject(s),null,2));return {file:path.resolve(args[0])};
+   case 'review':{if(args[2]&&!['paper','indigo','bamboo'].includes(args[2]))throw Error('未知配色');write(path.resolve(args[1]),C.themedReview(s,loc(s.materials,args[0]),args[2]||s.settings.study.theme));return {file:path.resolve(args[1])};}
+   case 'sync':{
+    let token=process.env.YOMU_GITHUB_TOKEN||process.env.GH_TOKEN;
+    if(!token)try{token=require('node:child_process').execFileSync('gh',['auth','token','--hostname','github.com'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{}
+    if(!token)throw Error('此环境未连接 GitHub。可使用已授权的 GitHub 连接，或通过网页交换文件。');
+    const client=await require('./github.js')(A).connect(token,args[0]||'yomu-data');if(m.account&&m.account!==client.account)throw Error('请给这个 GitHub 账号使用独立的 --dir 目录。');
+    const out=await client.sync(map,m.hashes||{},(rows,owner)=>A.index(A.materialize(rows,s),owner,rows));map=out.map;m.hashes=out.hashes;m.account=client.account;s=A.materialize(map,s);save(map,m,s);return {account:m.account,head:out.head};
+   }
+   default:throw Error('未知命令 '+cmd);
+  }
+  if(mutate){
+    // Seed default preferences only on the first actual write; capture later edits by field.
+    A.capture(map,map.size?before:new Map(),s,m.device);save(map,m,s);
+  }return result;
+ }finally{fs.unlinkSync(lock);}
+}
+main().then(print).catch(e=>{console.error(e.message);process.exitCode=1;});

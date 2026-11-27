@@ -1,0 +1,23 @@
+.exchange-panel { margin: 0 0 18px; }
+.exchange-panel .field { display: grid; gap: 6px; margin: 14px 0; }
+.exchange-panel textarea { width: 100%; min-height: 70px; resize: vertical; }
+.exchange-panel details { margin: 18px 0; }
+.exchange-panel summary { cursor: pointer; color: var(--ink,#384d40); }
+.exchange-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.exchange-export { white-space:nowrap; flex-shrink:0; }
+.queue-panel { margin:16px 0 22px; }
+.queue-panel .output-history-row { width:100%; }
+.queue-panel .output-history-row small { white-space:normal; }
+.news-byline { font-size: 13px; color: #536a59; }
+@media(max-width:700px){
+  .topbar .topbar-right {gap:5px}
+  .topbar .topbar-right>.pill {display:none}
+  .topbar .exchange-export,.reader-menu .exchange-export {padding:5px 8px;font-size:12px;min-height:32px}
+  .reader-menu-title {min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:370px){
+  .topbar .history-global {display:none}
+  .reader-menu .exchange-export .icon {display:none}
+  .reader-menu-main {gap:3px}
+}
+

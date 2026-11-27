@@ -1,0 +1,4 @@
+src/dist/
+.yomu-*
+archive/
+node_modules/
