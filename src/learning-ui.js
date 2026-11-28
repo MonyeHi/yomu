@@ -26,6 +26,23 @@ function encodingDialog(entry=ui.entry){
 }
 async function generateEncoding(){
   if(!ui.encoding||isWorking())return;
-  const t=ui.encoding,record=findLearning(state,t.id||t.raw)||upsertLearning(state,t.raw,{material:getMaterial(t.pid)});
-  if(record)await handoff(Core.askEncoding(state,record,t.pid,t.sid));
+  if(!sessionKey){toast('请先在 AI 工作台填写并保存 API Key。',true);return;}
+  const target=ui.encoding,p=getMaterial(target.pid),existing=target.id?findLearning(state,target.id):findLearning(state,target.raw);
+  const item=existing||upsertLearning(state,target.raw,{material:p});if(!item){toast('请先保存这个学习条目。',true);return;}target.id=item.id;
+  const requestId=uid(),eventId='encoding|'+requestId;
+  if(state.settings.autoLearn)recordQuestionItem(state,p,item,eventId,'主动请求此义项的假名顺序、场景和词义记忆编码。');
+  await persist();
+  await runTask('正在构造记忆编码',async signal=>{
+    encodingDialog(null);updateJob('核对假名顺序、当前义项及密码本映射');
+    const context=buildLearningContext(state,item.lemma,{config:job.config.context,targetIds:[item.id]});
+    const payload={reading_profile:state.profile,target:aiTarget(state,item),example:p?.sentences.find(x=>x.id===target.sid)?.text||(item.contextEnabled===false?'':item.examples?.[0]?.ja)||'',codebook:job.config.codebook||'',codebook_missing:!job.config.codebook?.trim(),learning_context:context.data};
+    const data=await callAI([{role:'system',content:job.config.prompts.encoding+'\n'+ANSWER_SCHEMA+'\n本请求的学习目标已由应用记录，learning_updates 返回空数组。以假名拆分、场景顺序、词义和自测为主要内容；不确定读音时先说明。'},{role:'user',content:JSON.stringify(payload)}],{json:true,maxTokens:4000,signal});
+    const answer=parseChatResponse(data),at=now(),snapshot={id:requestId,at,blocks:answer.blocks,codebookUsed:!!job.config.codebook?.trim()};
+    item.encodings=[...arr(item.encodings),snapshot];item.updatedAt=at;
+    if(p){
+      const c={id:uid(),title:'记忆编码 · '+item.lemma,selection:item.surface||item.lemma,sentenceId:target.sid,target:normalizeChatTarget(item),createdAt:at,updatedAt:at,messages:[{id:uid(),role:'user',content:'请为「'+item.lemma+'」的“'+(item.sense||item.meaning)+'”这个义项生成记忆编码。',at,learningDone:true},{id:uid(),role:'assistant',content:answerPlainText(answer.blocks),blocks:answer.blocks,at}]};
+      p.chats.push(c);p.updatedAt=at;state.history.chats.push({id:c.id+'|'+c.messages[0].id,pid:p.id,at});
+    }
+    await persist();toast('编码示例已保存到这个义项'+(p?'，也收录在文章对话中':'')+'。');
+  });
 }

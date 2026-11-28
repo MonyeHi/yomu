@@ -7,6 +7,9 @@ const args=process.argv.slice(2);
 function flag(name,fallback=''){const i=args.indexOf('--'+name);if(i<0)return fallback;if(i+1>=args.length)throw Error('缺少 --'+name+' 的值');return args.splice(i,2)[1];}
 const root=path.resolve(flag('dir',process.env.YOMU_HOME||path.join(os.homedir(),'.local','share','yomu')));
 const fields=flag('fields').split(',').filter(Boolean),limit=Math.max(1,Math.min(100,Number(flag('limit','12'))||12));
+const bundledPlugin=fs.existsSync(path.resolve(__dirname,'../../../plugin.json'));
+const source=flag('source',process.env.YOMU_SOURCE||(bundledPlugin?'plugin':'skill'));
+if(!['skill','plugin'].includes(source))throw Error('--source 请选择 skill 或 plugin');
 const cmd=args.shift()||'help',clock=()=>new Date().toISOString(),print=x=>console.log(JSON.stringify(x,null,2));
 const file=p=>path.join(root,p),read=p=>fs.readFileSync(p,'utf8'),json=p=>JSON.parse(read(p));
 const metaPath=file('.yomu-device.json'),indexPath='archive/v1/index.json',journal=file('.yomu-journal'),lock=file('.yomu-lock');
@@ -35,7 +38,9 @@ function meta(){
 }
 function save(map,m,local){
  const canonical=C.sanitizeState(C.backupObject(local));
- const files=A.shards(map);files.set(indexPath,JSON.stringify(A.index(canonical,m.account,map),null,2)+'\n');files.set('.yomu-device.json',JSON.stringify(m)+'\n');
+ const files=A.shards(map);files.set(indexPath,JSON.stringify(A.index(canonical,m.account,map),null,2)+'\n');const objectHash=body=>crypto.createHash('sha1').update('blob '+Buffer.byteLength(body)+'\0').update(body).digest('hex');
+ m.localPending=[...files].some(([name,body])=>m.hashes?.[name]!==objectHash(body));
+ files.set('.yomu-device.json',JSON.stringify(m)+'\n');
  const delta=[...files].filter(([name,body])=>!fs.existsSync(file(name))||read(file(name))!==body);
  if(delta.length){write(journal,JSON.stringify(delta));replay();}
 }
@@ -43,8 +48,32 @@ const loc=(seq,id)=>{const x=seq.find(x=>x.id===id);if(!x)throw Error('找不到
 function latestMaterial(s){const activity=new Map();for(const row of s.history?.sentences||[]){const old=activity.get(row.pid)||'';if(row.at>old)activity.set(row.pid,row.at);}const stamp=p=>p.lastReadAt||activity.get(p.id)||(p.lastSentence?p.updatedAt:'')||'';return s.materials.slice().sort((a,b)=>stamp(b).localeCompare(stamp(a))||b.createdAt.localeCompare(a.createdAt))[0]||null;}
 function unreadInfo(p){const read=new Set(p.readIds||[]);const list=p.sentences.filter(x=>C.hasLetters(x.text));const readIds=list.filter(x=>read.has(x.id)).map(x=>x.id);const first=list.find(x=>!read.has(x.id));return {list,readIds,first,unreadCount:list.length-readIds.length};}
 const brief=t=>({id:t.id,title:t.title,instruction:t.instruction,status:t.status,hintLevel:t.maxHintLevel,draft:t.draft});
+async function connectArchive(m,name){
+ let token=process.env.YOMU_GITHUB_TOKEN||process.env.GH_TOKEN;
+ if(!token)try{token=require('node:child_process').execFileSync('gh',['auth','token','--hostname','github.com'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{}
+ if(!token)throw Error('此环境未连接 GitHub，可用已授权的连接器或交换文件。');
+ const client=await require('./github.js')(A).connect(token,name||m.repo||'yomu-data');
+ if(m.account&&m.account!==client.account)throw Error('账号不一致，请确认学习档案。');
+ if(m.repo&&m.repo!==client.name)throw Error('仓库与此档案的同步目标不一致，请核对目录。');
+ return client;
+}
+async function syncInfo(){
+ if(fs.existsSync(lock)||fs.existsSync(journal))throw Error('档案正在写入或等待恢复，请稍后再查。');
+ const m=meta(),index=fs.existsSync(file(indexPath))?json(file(indexPath)):{};
+ const localPending=m.localPending??(Object.keys(index).length?null:false);
+ const report={account:m.account||null,repo:m.repo||null,lastUpdate:index.lastUpdate||null,lastSyncedAt:m.lastSync?.at||null,localPending,remoteChecked:false,status:'remote-unknown'};
+ if(!args.includes('--remote'))return report;
+ try{
+   const client=await connectArchive(m,args.find(a=>!a.startsWith('--')));
+   const remote=await client.peek();
+   const remoteChanged=remote.hash!==(m.hashes?.[indexPath]||null);
+   return {...report,account:client.account,repo:client.name,remoteChecked:true,remoteLastUpdate:remote.lastUpdate,
+     status:localPending===null?'needs-check':localPending?(remoteChanged?'both-changed':'local-ahead'):(remoteChanged?'remote-ahead':'up-to-date')};
+ }catch(error){return {...report,reason:error.message};}
+}
 async function main(){
- if(cmd==='help'){return 'init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
+ if(cmd==='sync-info')return syncInfo();
+ if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
  if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
  if(cmd==='where')return shard(...args);
  if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
@@ -124,7 +153,7 @@ async function main(){
    case 'finish':{
     const p=loc(s.materials,args[0]);C.markComplete(s,p);const e=loc(s.history.finishHooks,p.id);if(e.instruction&&!e.answeredAt)C.askFinish(s,e);if(e.practice)C.ensureQueue(s,p.id);result={progress:e.metrics,reply:e.reply,requests:s.requests.filter(x=>!x.doneAt).map(x=>({id:x.id,type:x.type}))};break;
    }
-   case 'tasks':C.ensureQueue(s,args[0]);result=C.queueSlots(s).map(x=>brief(x.pending));break;
+   case 'tasks':C.ensureQueue(s,args[0]);result=C.queueSlots(s).filter(x=>x.pending&&!C.replaceable(s,x.pending)).map(x=>brief(x.pending));break;
    case 'hint':{const t=loc(s.output.tasks,args[0]);C.revealOutputHint(s,t.id);result={level:t.maxHintLevel,hints:t.hints.slice(0,t.maxHintLevel)};break;}
    case 'draft':{const t=loc(s.output.tasks,args[0]);t.draft=args.slice(1).join(' ').slice(0,2000);t.updatedAt=clock();result=brief(t);break;}
    case 'submit':{const t=loc(s.output.tasks,args[0]),value=args.slice(1).join(' ')||t.draft;const a=s.output.attempts.find(x=>x.taskId===t.id&&x.status==='pending'&&x.answer===value)||C.createOutputAttempt(s,t.id,value);
@@ -145,20 +174,17 @@ async function main(){
     let pack=A.packet(map,m.account,m.cursor);if(pack.rows.length){m.lastFrom=m.cursor;m.cursor=pack.rows.map(A.newest).sort().at(-1);}else pack=A.packet(map,m.account,m.lastFrom);
     write(path.resolve(args[0]),JSON.stringify(pack,null,2));save(map,m,s);return {file:path.resolve(args[0]),rows:pack.rows.length};
    }
-   case 'backup':write(path.resolve(args[0]),JSON.stringify(C.backupObject(s),null,2));return {file:path.resolve(args[0])};
+   case 'backup':write(path.resolve(args[0]),JSON.stringify({...C.backupObject(s),lastUpdate:A.latestUpdate(map)},null,2));return {file:path.resolve(args[0])};
    case 'review':{if(args[2]&&!['paper','indigo','bamboo'].includes(args[2]))throw Error('未知配色');write(path.resolve(args[1]),C.themedReview(s,loc(s.materials,args[0]),args[2]||s.settings.study.theme));return {file:path.resolve(args[1])};}
    case 'sync':{
-    let token=process.env.YOMU_GITHUB_TOKEN||process.env.GH_TOKEN;
-    if(!token)try{token=require('node:child_process').execFileSync('gh',['auth','token','--hostname','github.com'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{}
-    if(!token)throw Error('此环境未连接 GitHub。可使用已授权的 GitHub 连接，或通过网页交换文件。');
-    const client=await require('./github.js')(A).connect(token,args[0]||'yomu-data');if(m.account&&m.account!==client.account)throw Error('请给这个 GitHub 账号使用独立的 --dir 目录。');
-    const out=await client.sync(map,m.hashes||{},(rows,owner)=>A.index(A.materialize(rows,s),owner,rows));map=out.map;m.hashes=out.hashes;m.account=client.account;s=A.materialize(map,s);save(map,m,s);return {account:m.account,head:out.head};
+    const client=await connectArchive(m,args[0]);
+    const out=await client.sync(map,m.hashes||{},(rows,owner)=>A.index(A.materialize(rows,s),owner,rows));map=out.map;m.hashes=out.hashes;m.account=client.account;m.repo=client.name;m.lastSync={at:clock(),head:out.head};s=A.materialize(map,s);save(map,m,s);return {account:m.account,head:out.head,lastSyncedAt:m.lastSync.at,lastUpdate:A.latestUpdate(map),localPending:m.localPending};
    }
    default:throw Error('未知命令 '+cmd);
   }
   if(mutate){
     // Seed default preferences only on the first actual write; capture later edits by field.
-    A.capture(map,map.size?before:new Map(),s,m.device);save(map,m,s);
+    A.capture(map,map.size?before:new Map(),s,A.writerId(cmd==='init'?'bootstrap':cmd==='import'?'import':source,m.device));save(map,m,s);
   }return result;
  }finally{fs.unlinkSync(lock);}
 }

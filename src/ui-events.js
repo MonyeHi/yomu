@@ -1,12 +1,17 @@
 function readSettingsForm(){
-  const form=$('#settings-form');if(!form)return false;const f=new FormData(form);
-  state.settings.autoLearn=f.has('autoLearn');
+  const form=$('#settings-form');if(!form)return false;const f=new FormData(form),base=String(f.get('apiBase')||'').trim(),model=String(f.get('model')||'').trim();
+  try{endpoint(base);}catch(error){toast(error.message,true);return false;}
+  if(!model){toast('请填写模型名称。',true);return false;}
+  sessionKey=String(f.get('apiKey')||'').trim();
+  Object.assign(state.settings,{apiBase:base,model,rememberKey:f.has('rememberKey'),autoLearn:f.has('autoLearn')});
+  rememberProvider('deepseek',sessionKey,f.has('rememberKey'));
   state.settings.context=normalizeContextConfig(Object.fromEntries(Object.keys(CONTEXT_DEFAULTS).map(k=>[k,f.get('context_'+k)??state.settings.context[k]])));
   for(const key of Object.keys(PROMPTS))state.settings.prompts[key]=String(f.get('prompt_'+key)||'').trim()||PROMPTS[key];
   persist();return true;
 }
 async function handleAction(action,el){
   if(await exchangeAction(action,el))return;
+  if(await handleDecisionAction(action,el))return;
   if(await handleV15Action(action,el))return;
   switch(action){
     case 'new-material':newMaterialDialog();break;
@@ -24,7 +29,7 @@ async function handleAction(action,el){
     case 'open-codebook':closeModal();go('#settings');requestAnimationFrame(()=>$('#codebook-settings')?.scrollIntoView({behavior:'smooth'}));break;
     case 'codebook-template':{const input=$('#codebook-text');if(input?.value.trim()){toast('密码本已有内容，未覆盖。可按“假名＝形象”逐行补充。');break;}if(input){input.value='【假名／声音映射】\n假名＝形象（适用条件）\n\n【长音、促音、ん、浊音规则】\n\n【顺序与回忆规则】\n\n【宫殿站点（选填）】\n';input.focus();$('#codebook-count').textContent=input.value.length+' / 24,000 字符';}break;}
     case 'reset-context':for(const [k,v] of Object.entries(CONTEXT_DEFAULTS)){const input=$('#context-'+k);if(input)input.value=v;}toast('推荐配置已填入，保存 AI 设置后生效。');break;
-    case 'history':openHistory(el.dataset.id||null);break;
+    case 'history':enterConversation(el.dataset.id||null);break;
     case 'toggle-history':saveChatDraft();ui.historyOpen=!ui.historyOpen;renderChat();break;
     case 'history-scope':ui.historyScope=el.dataset.value;renderChat();break;
     case 'resume-draft':ui.historyOpen=false;renderChat();break;
@@ -74,6 +79,7 @@ async function handleAction(action,el){
     case 'analyze':await analyzeMaterial(el.dataset.id);break;
     case 'cancel-job':job?.controller.abort();break;
     case 'learning-kind':ui.learningKind=el.dataset.value;ui.learningPage=1;render(true);break;
+    case 'show-key':{const input=$('#api-key');input.type=input.type==='password'?'text':'password';break;}
     case 'backup':exportBackup();break;
     case 'export-app':exportApp();break;
     case 'data-tools':dataTools();break;
@@ -82,8 +88,14 @@ async function handleAction(action,el){
     case 'restore-demo':{if(!getMaterial('demo-rain-v1')){state.materials.push(demoMaterial());persist();}closeModal();go('#read/demo-rain-v1');toast('示例注释已内置，可以离线体验。');break;}
     case 'reset-prompts':{for(const k of Object.keys(PROMPTS)){const input=$('#prompt-'+k);if(input)input.value=PROMPTS[k];}toast('默认提示词已填入，点击“保存 AI 设置”后生效。');break;}
 
+    case 'test-api':{
+      if(!readSettingsForm())break;ui.lastError='';if($('#connection-result'))$('#connection-result').textContent='正在测试连接…';
+      await runTask('正在测试 DeepSeek 连接',async signal=>{await callAI([{role:'user',content:'请只回复四个字：连接成功'}],{maxTokens:64,signal});ui.lastError='连接成功，可以开始生成讲解。';toast(ui.lastError);});
+      if($('#connection-result'))$('#connection-result').textContent=ui.lastError||'测试已结束，未建立连接。';break;
+    }
   }
 }
+document.addEventListener('change',event=>{if(event.target.id==='provider-import-file')importPersonalProviders(event.target.files[0]).catch(e=>toast(e.message,true));});
 document.addEventListener('click',event=>{
   const target=event.target instanceof Element?event.target:null;if(!target)return;
   if(target.classList.contains('modal-backdrop')){saveEntryNotes();closeModal();return;}
@@ -104,6 +116,8 @@ document.addEventListener('submit',async event=>{
       state.profile={level:String(f.get('level')),language:String(f.get('language')),goal:String(f.get('goal')||'')};persist();toast('阅读偏好已保存，下次 AI 请求会使用新偏好。');render(true);
     }else if(form.id==='settings-form'){
       if(readSettingsForm()){ui.lastError='设置已保存。';toast('AI 设置已保存。');render(true);}
+    }else if(form.id==='decision-settings-form'){
+      if(readDecisionForm()){toast('Gemini 判断设置已保存。');render(true);}
     }else if(form.id==='codebook-form'){
       state.settings.codebook=String(f.get('codebook')||'').slice(0,24000);persist();toast('密码本已保存，仅在生成记忆编码时发送。');
     }else if(form.id==='output-setup-form'){
@@ -198,12 +212,13 @@ window.addEventListener('pagehide',()=>{rememberReadingPosition();saveOutputDraf
 setInterval(()=>trackActivity(),10000);
 
 async function boot(){
-  const clean=document.documentElement.cloneNode(true);clean.querySelector('#yomu-seed')?.remove();pristineHTML='<!doctype html>\n'+clean.outerHTML;
+  const privateKeys=readPrivateKeys();
+  const clean=document.documentElement.cloneNode(true);clean.querySelector('#yomu-private-keys')?.remove();clean.querySelector('#yomu-seed')?.remove();pristineHTML='<!doctype html>\n'+clean.outerHTML;
   let embedded=null;try{const el=$('#yomu-seed');if(el)embedded=sanitizeState(JSON.parse(el.textContent));}catch{ui.storageError='应用副本中的数据无法读取，请导入 JSON 备份。';}
   await db.open();let existing=null,savedExchange=null;try{const id=localStorage.getItem('yomu-active-profile-v1');if(/^github:\d+$/.test(id||''))db.scope=id;}catch{}
   try{const raw=await db.load();if(raw){existing=sanitizeState(raw);savedExchange=raw.exchange;}}catch{db.mode='memory';ui.storageError='无法读取已有本地数据。为避免覆盖，当前以临时模式打开；请导入可用备份。';}
   state=existing||embedded||freshState(true);
-  loadExchange(savedExchange);captureExchange();const restoredOutputDraft=restoreOutputDraft(),restoredReading=restoreReadingPosition();showStorageStatus();route();if(!existing||restoredOutputDraft||restoredReading)persist();
+  restoreProviders(privateKeys);loadExchange(savedExchange);captureExchange(savedExchange?.rows?.length?undefined:existing||embedded?'unknown':'bootstrap');const restoredOutputDraft=restoreOutputDraft(),restoredReading=restoreReadingPosition();showStorageStatus();route();if(!existing||restoredOutputDraft||restoredReading)persist();restoreGithubConnection();
 }
 installReaderInteractions();
 boot().catch(error=>{$('#main').innerHTML='<div class="empty-state"><h3>启动未完成</h3><p>'+esc(error.message)+'</p><p>请用 Chrome 重新打开文件，或导入备份恢复。</p></div>';});

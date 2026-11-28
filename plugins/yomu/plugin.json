@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "yomu",
+  "version": "3.1.0",
+  "description": "用自己的学习档案阅读日语新闻、练习输出、查询同步进度和导出复习册。",
+  "author": {"name": "MonyeHi"},
+  "homepage": "https://monyehi.github.io/yomu/",
+  "repository": "https://github.com/MonyeHi/yomu"
+}

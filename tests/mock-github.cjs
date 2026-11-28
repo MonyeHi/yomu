@@ -8,6 +8,10 @@ function host(isPrivate=true){
   const name=new URL(url).pathname.replace('/repos/learner/yomu-data',''),body=init.body&&JSON.parse(init.body);
   if(name==='/user')return ok(200,{id:7,login:'learner'});
   if(name==='')return ok(200,{owner:{id:7},private:isPrivate,default_branch:'main'});
+  if(name==='/contents/archive/v1/index.json'){
+   const hash=trees.get(commits.get(head).tree.sha)['archive/v1/index.json'];
+   return hash?ok(200,{sha:hash,content:Buffer.from(bodies.get(hash)).toString('base64')}):ok(404,{});
+  }
   if(name==='/git/ref/heads/main')return ok(200,{object:{sha:head}});
   if(name.startsWith('/git/commits/'))return ok(200,commits.get(name.split('/').pop()));
   if(name.startsWith('/git/trees/'))return ok(200,{tree:Object.entries(trees.get(name.split('/').pop())).map(([path,sha])=>({path,sha,type:'blob'}))});

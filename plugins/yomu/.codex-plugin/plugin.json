@@ -1,0 +1,12 @@
+{
+  "name": "yomu",
+  "version": "3.1.0",
+  "description": "日语阅读与输出练习，支持跨端学习档案。",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Yomu 一页日语",
+    "shortDescription": "根据学习记录选新闻、练习造句、查看同步进度。",
+    "category": "Education",
+    "defaultPrompt": ["看一下我的学习档案最近在哪里更新。", "根据我最近学的词选一篇日语新闻。", "继续做一道输出练习。"]
+  }
+}

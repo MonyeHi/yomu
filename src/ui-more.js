@@ -12,7 +12,7 @@ function modalFooter(buttons){return '<footer class="modal-footer">'+buttons+'</
 function confirmDialog(title,message,label,fn){ui.confirm=fn;showModal(title,message,modalFooter('<button class="button secondary" data-action="close-modal">取消</button><button class="button danger" data-action="confirm">'+label+'</button>'),{type:'confirm'});}
 function isWorking(){if(!job)return false;toast('请先等待或取消当前 AI 任务。');return true;}
 function newMaterialDialog(){
-  showModal('给自己，添一页日语','<form id="new-material-form"><div class="field"><label for="material-title">短文标题 <span class="tiny-text">选填</span></label><input id="material-title" name="title" maxlength="160" placeholder="例如：雨の日の小さな楽しみ"></div><div class="field"><label for="material-text">粘贴日语原文</label><textarea class="material-text" id="material-text" name="text" maxlength="6000" required placeholder="ここに日本語の文章を貼り付けてください。"></textarea><div class="form-count"><span>建议每次 1,000 字以内，长文会分批分析</span><span id="material-count">0 / 6,000</span></div></div><label class="checkbox-row"><input type="checkbox" name="analyze" checked><span>保存后生成阅读讲解<small class="field-help" style="display:block">交给 Agent 生成读音、词义、译文和语法。</small></span></label><p class="field-help">无论 AI 是否成功，原文都会先保存。</p></form>',modalFooter('<button class="button secondary" data-action="close-modal">取消</button><button class="button" form="new-material-form" type="submit">'+icon('book')+'保存短文</button>'),{type:'new-material',large:true});
+  showModal('给自己，添一页日语','<form id="new-material-form"><div class="field"><label for="material-title">短文标题 <span class="tiny-text">选填</span></label><input id="material-title" name="title" maxlength="160" placeholder="例如：雨の日の小さな楽しみ"></div><div class="field"><label for="material-text">粘贴日语原文</label><textarea class="material-text" id="material-text" name="text" maxlength="6000" required placeholder="ここに日本語の文章を貼り付けてください。"></textarea><div class="form-count"><span>建议每次 1,000 字以内，长文会分批分析</span><span id="material-count">0 / 6,000</span></div></div><label class="checkbox-row"><input type="checkbox" name="analyze"'+(sessionKey?' checked':'')+'><span>保存后生成阅读讲解<small class="field-help" style="display:block">'+(sessionKey?'结合你的学习档案生成读音、词义、译文和语法。':'还没有填写 API Key。你可以先保存原文，稍后再分析。')+'</small></span></label><p class="field-help">无论 AI 是否成功，原文都会先保存。</p></form>',modalFooter('<button class="button secondary" data-action="close-modal">取消</button><button class="button" form="new-material-form" type="submit">'+icon('book')+'保存短文</button>'),{type:'new-material',large:true});
 }
 function materialOptions(id){const p=getMaterial(id);if(!p)return;
   showModal('管理这篇短文','<p class="review-intro" lang="ja" style="margin-bottom:17px">'+esc(p.title)+'</p><div class="more-options"><button data-action="review" data-id="'+esc(id)+'">'+icon('download')+'导出独立复习册</button><button data-action="rename-material" data-id="'+esc(id)+'">'+icon('edit')+'修改标题</button><button data-action="material-learning" data-id="'+esc(id)+'">'+icon('seed')+'查看这篇的词汇与语法</button><button class="danger" data-action="delete-material" data-id="'+esc(id)+'">'+icon('trash')+'删除文章及对话，保留学习档案</button></div>',modalFooter('<button class="button secondary" data-action="close-modal">完成</button>'),{type:'material-options'});
@@ -111,24 +111,118 @@ function importDialog(file,parsed){
 function updateJob(detail=''){
   if(!job){$('#job-bar').hidden=true;return;}
   if(detail)job.detail=detail;
+  if(job.kind==='decision-test'){$('#job-bar').hidden=true;return;}
   if(job.kind==='chat'){$('#job-bar').hidden=true;refreshChatThinking();return;}
   if(job.kind?.startsWith('output-')){$('#job-bar').hidden=true;refreshOutputThinking();return;}
   if(job.kind==='organize'){$('#job-bar').hidden=true;if($('#organize-status'))$('#organize-status').textContent=job.detail||job.label;return;}
   $('#job-bar').hidden=false;$('#job-bar').innerHTML='<span class="spinner"></span><span>'+esc(job.label)+'<small>'+esc(job.detail||'原文已保存，请稍候…')+'</small></span><button data-action="cancel-job">取消</button>';
 }
-async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
-  const p=getMaterial(id);if(!p)return;
-  const requests=Core.askAnalysis(state,p,sentenceIds,force||p.analysis?.completed);
-  if(ui.modal)closeModal();await handoff(requests);
+async function runTask(label,fn,options={}){
+  if(isWorking())return;
+  if(!sessionKey){toast('请先在 AI 工作台填写并保存 API Key。',true);return;}
+  ui.lastError='';
+  job={label,detail:'',kind:options.kind||'task',chatId:options.chatId||'',outputTaskId:options.outputTaskId||'',attempt:1,maxAttempts:3,controller:new AbortController(),config:{...state.settings,decision:{...state.settings.decision},context:{...state.settings.context},prompts:{...state.settings.prompts}},key:sessionKey,decisionKey:decisionSessionKey};updateJob();refreshChat();if(job.kind.startsWith('output-'))render(true);
+  try{await fn(job.controller.signal);}
+  catch(error){if(error.name==='AbortError')toast('AI 任务已取消，已完成的内容已保留。');else{ui.lastError=str(error.message,1500);if(job?.kind!=='chat')toast(ui.lastError,true);}}
+  finally{job=null;updateJob();persist();if(ui.page!=='settings')render(true);refreshChat();if(ui.modal?.type==='encoding')encodingDialog(null);}
 }
-async function sendChat(question,retryId=null){
-  if(!ui.chat)return;
-  const p=getMaterial(ui.chat.pid),thread=ui.chat.thread;
-  if(!p||!question.trim())return;
-  const request=Core.askChat(state,p,thread,question,retryId);
-  await persist();refreshChat(request.meta.mid);showHandoffToast();
+function endpoint(base){let url;try{url=new URL(base);}catch{throw requestError('请填写有效的 API 地址。',{retryable:false});}if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw requestError('API 地址应使用 HTTPS（本机 localhost 除外）。',{retryable:false});if(url.username||url.password||url.search||url.hash)throw requestError('API 地址不要包含账号、查询参数或锚点。',{retryable:false});return url.href.replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions';}
+async function callAI(messages,{json=false,enforceJSON=json,maxTokens=3000,signal,clientConfig}={}){
+  const cfg=clientConfig?.config||job?.config||state.settings,key=clientConfig?.key||job?.key||sessionKey;const local=new AbortController();let timeout=false;
+  const abort=()=>local.abort();if(signal?.aborted)local.abort();else signal?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(()=>{timeout=true;local.abort();},120000);
+  try{
+    const body={model:cfg.model,messages,stream:false,max_tokens:maxTokens,thinking:{type:'disabled'}};
+    if(enforceJSON)body.response_format={type:'json_object'};
+    const url=endpoint(cfg.apiBase);
+    if(key===packagedDeepSeek&&new URL(url).origin!=='https://api.deepseek.com')throw requestError('个人版内置密钥仅用于 DeepSeek 官方地址。',{retryable:false});
+    const response=await fetch(url,{method:'POST',mode:'cors',redirect:'error',referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(body),signal:local.signal});
+    if(!response.ok){const code=response.status;let message='';try{const data=await response.json();message=str(data.error?.message||data.message,200);}catch{}
+      message=message.replaceAll(key,'[密钥已隐藏]');
+      throw requestError(({401:'密钥无效或未获授权，请检查 API Key。',402:'API 余额不足，请检查 DeepSeek 账户。',429:'请求过于频繁，请稍后重试。',400:'请求参数或模型名称不被支持，请检查 AI 设置。',404:'API 地址或模型不存在，请检查 AI 设置。'}[code]||'API 返回错误 '+code+'。')+(message?' '+message:''),{status:code,retryable:code===408||code===429||code>=500,retryAfter:retrySeconds(response.headers?.get?.('Retry-After'))});}
+    const data=await response.json();state.history.api.push({id:uid(),at:now(),input:num(data.usage?.prompt_tokens),output:num(data.usage?.completion_tokens)});
+    const choice=data.choices?.[0],message=choice?.message;
+    if(choice?.finish_reason==='content_filter'||message?.refusal)throw requestError('模型未能回答这个问题，可以换个问法。',{retryable:false});
+    const content=Array.isArray(message?.content)?message.content.filter(part=>part?.type==='text'&&typeof part.text==='string').map(part=>part.text).join(''):message?.content;
+    if(choice?.finish_reason==='length')throw Object.assign(new Error('AI 输出已达长度限制，回复不完整。'),{code:'truncated-content'});
+    if(typeof content!=='string'||!content.trim())throw Object.assign(new Error('AI 返回了空内容。'),{code:'empty-content'});
+    if(!json)return content;
+    const cleaned=content.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+    try{return JSON.parse(cleaned);}catch{throw Object.assign(new Error('AI 返回的 JSON 无法解析，原文与已有数据未被覆盖。请重试。'),{code:'invalid-json'});}
+  }catch(error){if(timeout)throw requestError('AI 响应超时。已保存原文与完成的部分，可以稍后继续。');if(error.name==='AbortError')throw error;if(error instanceof TypeError)throw requestError('无法连接 API。请检查网络、API 地址及浏览器跨域限制；本地内容已保留。');throw error;}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+const {ANALYSIS_SCHEMA, ANSWER_SCHEMA, LEARNING_SCHEMA, OUTPUT_TASK_SCHEMA, OUTPUT_REVIEW_SCHEMA, OUTPUT_VARIANT_RULES}=yomuSpecs();
+async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
+  const p=getMaterial(id);if(!p||isWorking())return;
+  if(!force&&!sentenceIds&&p.analysis?.completed){confirmDialog('重新分析这篇短文？','<p class="review-intro">将重新请求 AI 生成注释与译文。你的个人笔记、已读进度和手动确认的学习状态仍会保留。</p>','重新分析',()=>{closeModal();analyzeMaterial(id,true);});return;}
+  if(ui.modal)closeModal();
+  const preservedSummary=sentenceIds?(p.analysis?.summary||''):null;
+  await runTask('正在生成阅读讲解',async signal=>{
+    const pending=meaningful(p).filter(x=>(!sentenceIds||sentenceIds.includes(x.id))&&(force||!sentenceSupportComplete(x,p.analysis?.sentences.find(a=>a.id===x.id)))),groups=[];let group=[],size=0;
+    for(const sentence of pending){if(group.length&&(size+sentence.text.length>320||group.length>=4)){groups.push(group);group=[];size=0;}group.push(sentence);size+=sentence.text.length;}if(group.length)groups.push(group);
+    const failures=[];p.analysisError='';
+    for(let i=0;i<groups.length;i++){
+      const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
+        onProgress:({attempt,pending,context})=>updateJob('第 '+(i+1)+' / '+groups.length+' 批 · '+pending.length+' 句 · '+(attempt===1?'分析中':'仅重试未完成句子 '+attempt+' / 3')+' · 学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' + 复现 '+context.counts.weakWords+' 项':'')),
+        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
+      failures.push(...result.errors);
+    }
+    if(failures.length){p.analysisError='有 '+failures.length+' 句尝试 3 次后仍未完成；原文和已保存注释保留。'+failures.slice(0,3).map(x=>'［'+x.id+'］'+x.message).join(' ');await persist();throw new Error(p.analysisError);}
+    p.analysisError='';await persist();toast('阅读讲解已保存，可以离线查看。');
+  });
+  if(ui.lastError){p.analysisError=ui.lastError;await persist();if(ui.readerId===id)render(true);}
 }
 
+async function sendChat(question,retryId=null){
+  if(!ui.chat||isWorking())return;if(!sessionKey){toast('请先在 AI 工作台填写并保存 API Key。',true);return;}
+  const q=question.trim();if(!q)return;const p=getMaterial(ui.chat.pid),c=ui.chat.thread;if(!p)return;
+  let user=retryId?c.messages.find(x=>x.id===retryId&&x.role==='user'):null;
+  if(retryId&&(!user||c.messages[c.messages.indexOf(user)+1]?.role==='assistant'))return;
+  if(!p.chats.some(x=>x.id===c.id))p.chats.push(c);
+  if(user){user.error='';}else{user={id:uid(),role:'user',content:q,at:now(),error:'',learningDone:false};c.messages.push(user);}
+  if(c.messages.filter(m=>m.role==='user').length===1)c.title=c.selection?str(c.selection.trim().slice(0,32),150):str(q.slice(0,32),150);c.updatedAt=now();p.updatedAt=now();persist();refreshChat(user.id);
+  await runTask('AI 正在读这段文字',async signal=>{
+    try{
+      const eventId=c.id+'|'+user.id,allowLearning=job.config.autoLearn&&isLearningQuestion(user.content),targets=questionTargets(state,p,c,user.content);
+      if(allowLearning){for(const raw of targets)recordQuestionItem(state,p,raw,eventId,'直接询问「'+raw.lemma+'」'+(raw.sense?'（'+raw.sense+'）':'')+'：'+user.content);user.learningNotice=learningNoticeForEvent(eventId);await persist();refreshChat(user.id);}
+      const scope=chatLearningScope(p,c,user.content);
+      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean)});
+      updateJob('结合原句 · 匹配学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' · 额外复现 '+context.counts.weakWords+' 项':''));
+      const prior=boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),job.config.context);
+      const system=job.config.prompts.chat+'\n普通阅读对话不附密码本。用户想按自己的密码本生成示例时，提示打开目标词条的“记忆编码”按钮；禁止猜测其已有映射。\n'+job.config.prompts.learning+'\n'+ANSWER_SCHEMA+'\n'+LEARNING_SCHEMA+'\n'+(allowLearning?'按本轮提问记录学习需求。':'本轮不更新学习档案，learning_updates 必须为空数组。');
+      if(c.target)c.target=normalizeChatTarget(resolveChatTarget(state,c.target));
+      let requestTarget=aiTarget(state,c.target);if(requestTarget){const record=findLearning(state,c.target?.learningId||c.target||'');const ref=Object.keys(context.refs).find(key=>context.refs[key]===record?.id);delete requestTarget.learningId;if(ref)requestTarget.learning_ref=ref;if(scope.context.selected_sentence){delete requestTarget.example;delete requestTarget.translation;}requestTarget=Object.fromEntries(Object.entries(requestTarget).filter(([,value])=>value!==''&&value!==null&&value!==undefined));}
+      const payload={reading_profile:state.profile,...(scope.full?{passage:p.text,analysis_summary:str(p.analysis?.summary,800)}:{}),selected_text:c.selection,target:requestTarget,...scope.context,learning_context:context.counts.related||context.counts.weakWords?context.data:undefined};
+      const depth=typeof decisionExplanationDepth==='function'?await decisionExplanationDepth(payload,user.content,signal):null;
+      const instructions=system+'\n结合 selected_sentence 解释本句的用法。history 是之前的问答，仅供理解追问；只回答 question，只依据本轮提问更新档案。'+(typeof decisionDepthInstruction==='function'?decisionDepthInstruction(depth):'');
+      const input={role:'user',content:'请回答 JSON 数据中的 question。\n'+JSON.stringify({...payload,...(prior.length?{history:prior}:{}),question:user.content})};
+      let repair=false;
+      const answer=await withRetry(async attempt=>{
+        user.attempts=attempt;
+        const hint=repair?'\n上次没有收到完整答案。直接从 { 开始写一个完整的 JSON 对象，只需一条能回答当前问题的简短 paragraph；如需例句，可再加一个 example。不要照抄历史。':'';
+        try{
+          const data=await callAI([{role:'system',content:instructions+hint},input],{json:true,enforceJSON:!repair,maxTokens:5000,signal});
+          return parseChatResponse(data);
+        }catch(error){
+          if(['empty-content','invalid-json','invalid-answer','truncated-content'].includes(error.code))repair=true;
+          throw error;
+        }
+      },{signal,onAttempt:(attempt,maxAttempts)=>{job.attempt=attempt;job.maxAttempts=maxAttempts;updateJob(attempt===1?'结合原句与学习档案':'正在重新生成 · 第 '+attempt+' / '+maxAttempts+' 次');},onRetry:({nextAttempt,delay})=>updateJob('本次未完成，'+Math.ceil(delay/1000)+' 秒后重新生成 · 第 '+nextAttempt+' / 3 次')});
+      c.messages.splice(c.messages.indexOf(user)+1,0,{id:uid(),role:'assistant',replyTo:user.id,content:answerPlainText(answer.blocks),blocks:answer.blocks,at:now(),error:'',contextSummary:{related:context.counts.related,extra:context.counts.weakWords,characters:context.counts.related||context.counts.weakWords?context.characters:0}});job.responseReady=true;c.updatedAt=now();p.updatedAt=now();
+      if(allowLearning&&!user.learningDone){
+        const broad=!c.selection&&/(?:这篇|全文|文章|短文|passage|text).*(?:难词|单词|词汇|语法|结构|解释|grammar|vocab)|(?:难词|词汇|语法).*(?:这篇|文章)/i.test(user.content);
+        const evidence=user.content+'\n'+(c.selection||(broad?p.text:''));
+        applyLearningUpdates(state,p,answer,evidence,{refs:context.refs,eventId,allow:allowLearning});user.learningNotice=learningNoticeForEvent(eventId);user.learningDone=true;
+      }
+      if(!state.history.chats.some(x=>x.id===eventId))state.history.chats.push({id:eventId,pid:p.id,at:now()});
+      const legacy=state.requests.find(r=>r.type==='chat'&&!r.doneAt&&r.meta.tid===c.id&&r.meta.mid===user.id);if(legacy){legacy.doneAt=now();legacy.input=null;legacy.refs={};}
+      await persist();refreshChat(user.id);
+    }catch(error){if(!state.history.chats.some(x=>x.id===c.id+'|'+user.id)){user.error=error.name==='AbortError'?'请求已取消，可以重试。':(error.attempts>1?'已尝试 '+error.attempts+' 次。':'')+error.message;c.updatedAt=now();persist();refreshChat(user.id);}throw error;}
+  },{kind:'chat',chatId:c.id});
+}
+
+/* DECISION_UI */
 /* LEARNING_UI */
 /* READER_RECORD_UI */
 

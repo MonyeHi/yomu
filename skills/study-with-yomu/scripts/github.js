@@ -27,6 +27,15 @@ function createYomuGitHub(A,fetcher=fetch) {
       return {head:ref.object.sha,base:commit.tree.sha,files};
     }
     async function readBlob(sha){const b=await api(repoPath+'/git/blobs/'+sha);if(b.encoding!=='base64')throw Error('无法读取学习档案编码。');return decode(b.content);}
+    async function peek(){
+      // Reading the index must not initialize a repository or push a change.
+      try{
+        const file=await api(repoPath+'/contents/'+indexPath+'?ref='+encodeURIComponent(repo.default_branch));
+        const index=JSON.parse(decode(file.content));
+        if(index.format!=='yomu-archive'||index.version!==1||index.account!==account)throw Error('远程档案格式或归属不符。');
+        return {hash:file.sha,lastUpdate:index.lastUpdate||null};
+      }catch(error){if(error.status===404)return {hash:null,lastUpdate:null};throw error;}
+    }
     async function sync(input,cache,indexFor,stillActive=()=>true){
       await check();const map=A.fromRows(input.values());let known={...cache};
       for(let cycle=0;cycle<4;cycle++){
@@ -53,9 +62,8 @@ function createYomuGitHub(A,fetcher=fetch) {
         catch(e){if(![409,422].includes(e.status)||cycle===3)throw e;}
       }
     }
-    return {account,login:user.login,name,branch:repo.default_branch,sync};
+    return {account,login:user.login,name,branch:repo.default_branch,peek,sync};
   }
   return {connect,blobId};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createYomuGitHub;
-

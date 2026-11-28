@@ -14,11 +14,12 @@ test('three tasks survive restart, one successful submission replaces one slot, 
  const a=C.createOutputAttempt(s,chosen.id,'ユキです。'),g=C.askGrade(s,a.id);
  let pack={verdict:'correct',confidence:.97,feedback:'意思清楚。',revised_answer:a.answer,targets:[]};
  replies(s,g,pack);replies(s,g,pack);const back=C.sanitizeState(C.backupObject(s));bank=C.queueSlots(back).map(x=>x.pending);
- assert.ok(bank[0].id!==chosen.id);assert.equal(bank[1].id,C.queueSlots(s)[1].pending.id);assert.equal(back.output.attempts.length,2);assert.equal(back.output.attempts[1].hintLevel,1);
+ assert.equal(bank[0],null);assert.equal(bank[1].id,C.queueSlots(s)[1].pending.id);assert.equal(back.output.attempts.length,2);assert.equal(back.output.attempts[1].hintLevel,1);
  assert.deepEqual(back.requests.find(x=>!x.doneAt&&x.type==='queue').input.slots,[0]);assert.equal(C.outputStats(back).passedSubmissions,1);
+ const refill=back.requests.find(x=>x.type==='queue'&&!x.doneAt);replies(back,refill,queueAnswer(refill));assert.notEqual(C.queueSlots(back)[0].pending.id,chosen.id);
 });
 test('offline drafts and graded answers win over unstarted placeholder replacement',()=>{
- const s=C.freshState();C.ensureQueue(s);const r=s.requests[0],initial=C.queueSlots(s)[0].pending;initial.draft='わたしは';
+ const s=C.freshState();C.localQueue(s);C.ensureQueue(s);const r=s.requests[0],initial=C.queueSlots(s)[0].pending;initial.draft='わたしは';
  replies(s,r,queueAnswer(r));assert.equal(C.queueSlots(s)[0].pending.id,initial.id);assert.equal(initial.draft,'わたしは');
 });
 test('one finished passage, one event, editable progress instruction with actual counts',()=>{

@@ -74,17 +74,29 @@ function createAgentDesk(C, schema) {
     const rows=ctx.rows.filter(x=>C.findLearning(s,ctx.refs[x.ref])?.contextEnabled!==false);
     return add(s,type,String(focus||'all'),{}, {records:rows},Object.fromEntries(rows.map(x=>[x.ref,ctx.refs[x.ref]])));
   }
+  function replaceable(s,task){
+    return task?.origin==='local'&&!task.draft&&!task.hintLog.length&&!C.outputAttempts(s,task.id).length;
+  }
+  function needsQueue(s){
+    return C.queueSlots(s).filter(n=>!n.pending||replaceable(s,n.pending));
+  }
   function ensureQueue(s,pid=''){
-    const fresh=C.localQueue(s,pid);
-    const pending=C.queueSlots(s).filter(x=>x.pending?.origin==='local'&&!x.pending.draft&&!x.pending.hintLog.length&&!C.outputAttempts(s,x.pending.id).length);
-    const covered=new Set(s.requests.filter(x=>!x.doneAt&&x.type==='queue').flatMap(r=>r.meta.slots.map(n=>n.old)));
-    const plans=pending.filter(n=>!covered.has(n.pending.id));
+    const needs=needsQueue(s);
+    const requests=s.requests.filter(r=>r.type==='queue'&&!r.doneAt);
+    const validPlan=(slot,n)=>slot.id===n.id&&(slot.old||'')===(n.pending?.id||'');
+    const reusable=requests.filter(r=>r.meta.slots?.length&&r.meta.slots.every(slot=>needs.some(n=>validPlan(slot,n))));
+    // Completed elsewhere or practiced in a legacy placeholder.
+    for(const r of requests)if(!reusable.includes(r)){r.doneAt=time();r.input=null;r.refs={};}
+    const plans=needs.filter(n=>!reusable.some(r=>r.meta.slots.some(slot=>validPlan(slot,n))));
     if(plans.length){
       const ctx=C.queueContext(s,pid);
-      add(s,'queue',plans.map(n=>n.id).join('|'),{pid,slots:plans.map(n=>({slot:n.slot,round:n.round,id:n.id,old:n.pending.id})),type:ctx.type,difficulty:ctx.difficulty},{profile:s.profile,prompt:s.settings.study.practice,type:ctx.type,difficulty:ctx.difficulty,candidates:ctx.rows,slots:plans.map(n=>n.slot),recent:s.output.tasks.filter(t=>t.origin!=='local').slice(-3).map(t=>t.instruction)},ctx.refs);
-    }return fresh;
+      const slots=plans.map(n=>({slot:n.slot,round:n.round,id:n.id,old:n.pending?.id||''}));
+      const r=add(s,'queue',plans.map(n=>n.id).join('|'),{pid,slots,type:ctx.type,difficulty:ctx.difficulty},{profile:s.profile,prompt:s.settings.study.practice,type:ctx.type,difficulty:ctx.difficulty,candidates:ctx.rows,slots:plans.map(n=>n.slot),recent:s.output.tasks.filter(t=>t.origin!=='local').slice(-3).map(t=>t.instruction)},ctx.refs);
+      reusable.push(r);
+    }
+    return reusable;
   }
-  function apply(s,r,data){
+  function apply(s,r,data,origin){
     if(!r)throw Error('此档案中找不到对应的 Agent 待办。');
     if(r.doneAt)return false;
     if(!data||typeof data!=='object')throw Error('Agent 回复需要 JSON 对象。');
@@ -111,10 +123,10 @@ function createAgentDesk(C, schema) {
       if(p){const q={id:'q-'+r.id,role:'user',content:'请为「'+item.lemma+'」生成记忆编码。',at,learningDone:true};p.chats.push({id:r.id,title:'记忆编码 · '+item.lemma,selection:item.lemma,sentenceId:m.sid,createdAt:at,updatedAt:at,messages:[q,{id:'a-'+r.id,role:'assistant',replyTo:q.id,content:C.answerPlainText(a.blocks),blocks:a.blocks,at}]});s.history.chats.push({id:r.id+'|'+q.id,pid:p.id,at});}
     } else if(r.type==='queue'){
       if(!Array.isArray(data.tasks)||data.tasks.length!==m.slots.length||new Set(data.tasks.map(x=>x.slot)).size!==m.slots.length||data.tasks.some(x=>!m.slots.some(n=>n.slot===x.slot)))throw Error('每个待补位置需要恰好一道题。');
-      const usable=m.slots.filter(n=>{const t=C.queueSlots(s)[n.slot].pending;return t?.id===n.old&&!t.draft&&!t.hintLog.length&&!C.outputAttempts(s,t.id).length;});
+      const usable=m.slots.filter(n=>{const t=C.queueSlots(s)[n.slot].pending;return C.queueSlots(s)[n.slot].id===n.id&&(n.old?t?.id===n.old&&replaceable(s,t):!t);});
       if(usable.length){
         const draft={...s,output:{...s.output,tasks:s.output.tasks.filter(t=>!usable.some(n=>n.old===t.id))}};
-        C.installQueue(draft,usable,{refs,type:m.type,difficulty:m.difficulty,allowUntargeted:!Object.keys(refs).length},data.tasks.filter(x=>usable.some(n=>n.slot===x.slot)),m.pid);
+        C.installQueue(draft,usable,{refs,type:m.type,difficulty:m.difficulty,allowUntargeted:!Object.keys(refs).length},data.tasks.filter(x=>usable.some(n=>n.slot===x.slot)),m.pid,origin);
         s.output.tasks=draft.output.tasks;
       }
     } else if(r.type==='task'){
@@ -126,12 +138,12 @@ function createAgentDesk(C, schema) {
     }
     r.doneAt=at;r.input=null;r.refs={};return true;
   }
-  function acceptReplies(s,pack,account=''){
+  function acceptReplies(s,pack,account='',origin='agent'){
     if(pack?.format!=='yomu-replies'||pack.version!==1||!Array.isArray(pack.replies)||pack.replies.length>1000)throw Error('不支持的 Agent 回复包。');
     if(pack.account&&account&&pack.account!==account)throw Error('回复属于另一个账号。');
     // Callers pass a disposable copy and commit only after the whole packet validates.
-    let changed=0;for(const {id,data} of pack.replies)changed+=Number(apply(s,s.requests.find(x=>x.id===id),data));return changed;
+    let changed=0;for(const {id,data} of pack.replies)changed+=Number(apply(s,s.requests.find(x=>x.id===id),data,origin));return changed;
   }
-  return {agentNames:names,cleanRequests,agentRequest:format,askAnalysis,askChat,askGrade,askEncoding,askOrganize,askTask,askFinish,ensureQueue,acceptReplies};
+  return {agentNames:names,cleanRequests,agentRequest:format,askAnalysis,askChat,askGrade,askEncoding,askOrganize,askTask,askFinish,replaceable,needsQueue,ensureQueue,acceptReplies};
 }
 if(typeof module!=='undefined')module.exports=createAgentDesk;

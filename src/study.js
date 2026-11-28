@@ -65,8 +65,9 @@ function createStudyTools(C) {
   ];
   function slots(s) {
     const epoch=s.output.epoch;
+    const practiced=t=>Number(!!(t.draft||t.maxHintLevel||s.output.attempts.some(a=>a.taskId===t.id)));
     return [0,1,2].map(slot=>{
-      const rows=s.output.tasks.filter(t=>t.epoch===epoch&&t.queueSlot===slot).sort((a,b)=>b.queueRound-a.queueRound||Number(b.status!=='active')-Number(a.status!=='active')||a.id.localeCompare(b.id));
+      const rows=s.output.tasks.filter(t=>t.epoch===epoch&&t.queueSlot===slot).sort((a,b)=>b.queueRound-a.queueRound||Number(b.status!=='active')-Number(a.status!=='active')||practiced(b)-practiced(a)||a.id.localeCompare(b.id));
       const last=rows[0],pending=last?.status==='active'?last:null;
       const round=pending?last.queueRound:(last?.queueRound||0)+1;
       return {slot,round,id:'q-'+epoch+'-'+slot+'-'+round,pending};
@@ -81,7 +82,7 @@ function createStudyTools(C) {
     }
     return ctx;
   }
-  function installQueue(s,planned,ctx,items,pid='') {
+  function installQueue(s,planned,ctx,items,pid='',origin='agent') {
     if(items.length!==planned.length)throw Error('待做题数量不完整。');
     const fresh=slots(s), ids=new Set(), staged={...s,output:{...s.output,tasks:[...s.output.tasks]}},added=[];
     for(const plan of planned){
@@ -91,7 +92,7 @@ function createStudyTools(C) {
       const raw=items[index];const type=Object.hasOwn(C.OUTPUT_TYPES,raw.type)?raw.type:ctx.type;
       for(const other of added)C.assertDifferentOutputTask(raw,other);
       const task=C.makeOutputTask(staged,raw,{...ctx,type,focusRefs:[]});
-      Object.assign(task,{id:plan.id+'-'+contentId({...raw,target_refs:task.targets.map(t=>t.recordId)}),queueSlot:plan.slot,queueRound:plan.round,materialId:pid,origin:raw.local?'local':'agent'});
+      Object.assign(task,{id:plan.id+'-'+contentId({...raw,target_refs:task.targets.map(t=>t.recordId)}),queueSlot:plan.slot,queueRound:plan.round,materialId:pid,origin:origin==='local'?'local':origin==='deepseek'?'deepseek':'agent'});
       added.push(task);
     }
     s.output.tasks.push(...added);return added;
@@ -115,7 +116,7 @@ function createStudyTools(C) {
       const i=(n.slot+3*(n.round-1)),row=ctx.rows[i%ctx.rows.length],scene=scenes[(n.slot+n.round-1)%scenes.length];
       return {slot:n.slot,type:'reply',title:scene[0],instruction:scene[1]+' 试着表达「'+row.sense+'」这一层意思。',requirements:[],hints:[row.term+'（'+(row.reading||row.meaning)+'）',scene[2],scene[3]],target_refs:[row.ref],local:true};
     });
-    return installQueue(s,needs,ctx,raws,pid);
+    return installQueue(s,needs,ctx,raws,pid,'local');
   }
   function themedReview(s,p,theme=studyPrefs(s.settings.study).theme) {
     const palette={paper:['#f5f1e9','#fffdfa','#312922','#8b633f','#ede2d2'],bamboo:['#edf2e6','#fffffa','#25392d','#416649','#d9e7ce'],indigo:['#141b30','#202b45','#eef1ff','#bcc8ff','#34415f']}[theme]||['#f5f1e9','#fffdfa','#312922','#8b633f','#ede2d2'];
@@ -130,4 +131,3 @@ function createStudyTools(C) {
   return {studyPrefs,studyProgress,finishReadingEvent,materialSource,importNews,queueSlots:slots,queueContext,installQueue,localQueue,themedReview};
 }
 if(typeof module!=='undefined'&&module.exports) module.exports=createStudyTools;
-

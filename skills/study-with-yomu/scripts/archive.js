@@ -39,6 +39,26 @@ function createYomuArchive(C) {
     return row;
   }
   function newest(r){return [r.deleted||'',...Object.values(r.clock)].sort().at(-1)||'';}
+  const sourceNames={'local-web':'本地网页版','github-pages':'GitHub 网页版',skill:'Skill',plugin:'插件',import:'文件导入',unknown:'未知来源'};
+  function writerId(source,device){
+    const tag=source==='bootstrap'||Object.hasOwn(sourceNames,source)?source:'unknown';
+    return 'yomu_'+tag+'_'+String(device).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,65);
+  }
+  function latestUpdate(rows){
+    let latest='';
+    for(const row of rows.values()){
+      if(['history-activity','history-api','request','output'].includes(row.kind))continue;
+      if(row.deleted>latest)latest=row.deleted;
+      for(const [field,stamp] of Object.entries(row.clock||{})){
+        if(row.kind==='material'&&['lastReadAt','lastSentence','updatedAt'].includes(field))continue;
+        if(stamp>latest)latest=stamp;
+      }
+    }
+    if(!latest||latest.startsWith('0000000000001-'))return null;
+    const match=/^(\d{13,15})-yomu_([a-z-]+)_/.exec(latest);
+    const source=match&&Object.hasOwn(sourceNames,match[2])?match[2]:'unknown';
+    return {at:new Date(Number(latest.split('-')[0])).toISOString(),source};
+  }
   function alive(r){return !!r&&Object.values(r.clock).some(v=>v>(r.deleted||''));}
   function hash(value){let h=2166136261;for(const char of value)h=Math.imul(h^char.codePointAt(0),16777619);return h>>>0;}
   function part(kind,id){return 'archive/v1/'+kind+'/'+(hash(id)%16).toString(16)+'.jsonl';}
@@ -68,7 +88,7 @@ function createYomuArchive(C) {
   function fromRows(rows=[]){const map=new Map();for(const r of rows){const k=mapKey(r.kind,r.id);map.set(k,join(map.get(k),r));}return map;}
   function newStamp(map,writer){let t=Date.now();for(const r of map.values())t=Math.max(t,Number(newest(r).split('-')[0]||0)+1);return String(t)+'-'+writer;}
   function capture(rows,before,s,writer){
-    const after=project(s);const stamp=newStamp(rows,writer);
+    const after=project(s);const stamp=writer.startsWith('yomu_bootstrap_')?'0000000000001-'+writer:newStamp(rows,writer);
     for(const [key,row] of after){
       const old=before.get(key);if(old&&same(old.data,row.data))continue;
       const prior=rows.get(key),r=prior?copy(prior):{kind:row.kind,id:row.id,data:{},clock:{},deleted:''};
@@ -110,7 +130,7 @@ function createYomuArchive(C) {
     for(const p of materials.values()){if(!p.analysis.sentences.length&&!p.analysis.summary)p.analysis=null;else p.analysis.sentences.sort((a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1)));}
     const clean=C.sanitizeState(s);if(local.cleanerUndo)clean.cleanerUndo=local.cleanerUndo;return clean;
   }
-  function packet(rows,account='',since=''){return {format:'yomu-update',version:1,account,createdAt:new Date().toISOString(),rows:[...rows.values()].filter(r=>newest(r)>since)};}
+  function packet(rows,account='',since=''){return {format:'yomu-update',version:1,account,createdAt:new Date().toISOString(),lastUpdate:latestUpdate(rows),rows:[...rows.values()].filter(r=>newest(r)>since)};}
   function applyPacket(map,pack,account=''){
     if(pack?.format!=='yomu-update'||pack.version!==1||!Array.isArray(pack.rows)||pack.rows.length>600000||typeof pack.account!=='string'||(pack.account!==''&&!/^github:\d+$/.test(pack.account)))throw Error('不支持的学习更新格式。');
     if(account&&pack.account&&account!==pack.account)throw Error('这份更新属于另一个 GitHub 账号。');
@@ -119,8 +139,7 @@ function createYomuArchive(C) {
   function shards(map){const files=new Map();for(const r of map.values()){const key=part(r.kind,r.id);if(!files.has(key))files.set(key,[]);files.get(key).push(r);}
     return new Map([...files].map(([path,rows])=>[path,rows.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(r=>JSON.stringify(r,stable)).join('\n')+'\n']));}
   function readLines(text){return text.split('\n').filter(Boolean).map(line=>valid(JSON.parse(line)));}
-  function index(s,account,rows=project(s)){const p=C.continueReadingMaterial(s);return {format:'yomu-archive',version:1,account,metrics:C.studyProgress(s),lastReadingAt:[...s.history.sentences,...s.history.passages].map(x=>x.at).sort().at(-1)||'',latestMaterial:p?.id||null,nextTasks:C.queueSlots(s).map(x=>x.pending?.id).filter(Boolean),pendingHooks:(s.history.finishHooks||[]).filter(x=>x.instruction&&!x.answeredAt).map(x=>x.id),pendingRequests:(s.requests||[]).filter(x=>!x.doneAt).map(x=>({id:x.id,type:x.type})).sort((a,b)=>a.id.localeCompare(b.id)),parts:[...new Set([...rows.values()].map(r=>part(r.kind,r.id)))].sort(),layout:'archive/v1/{kind}/{fnv32-mod16}.jsonl'};}
-  return {kinds,project,valid,newest,alive,hash,part,join,fromRows,mapKey,capture,materialize,packet,applyPacket,shards,readLines,index};
+  function index(s,account,rows=project(s)){const p=C.continueReadingMaterial(s);return {format:'yomu-archive',version:1,account,lastUpdate:latestUpdate(rows),metrics:C.studyProgress(s),lastReadingAt:[...s.history.sentences,...s.history.passages].map(x=>x.at).sort().at(-1)||'',latestMaterial:p?.id||null,nextTasks:C.queueSlots(s).map(x=>x.pending?.id).filter(Boolean),pendingHooks:(s.history.finishHooks||[]).filter(x=>x.instruction&&!x.answeredAt).map(x=>x.id),pendingRequests:(s.requests||[]).filter(x=>!x.doneAt).map(x=>({id:x.id,type:x.type})).sort((a,b)=>a.id.localeCompare(b.id)),parts:[...new Set([...rows.values()].map(r=>part(r.kind,r.id)))].sort(),layout:'archive/v1/{kind}/{fnv32-mod16}.jsonl'};}
+  return {kinds,sourceNames,writerId,latestUpdate,project,valid,newest,alive,hash,part,join,fromRows,mapKey,capture,materialize,packet,applyPacket,shards,readLines,index};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createYomuArchive;
-

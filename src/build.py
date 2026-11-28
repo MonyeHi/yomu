@@ -13,7 +13,8 @@ more = more.replace('/* READER_RECORD_UI */', (root / 'reader-record-ui.js').rea
 more = more.replace('/* OUTPUT_UI */', (root / 'output-ui.js').read_text())
 more = more.replace('/* RECORD_HEALTH_UI */', (root / 'record-health-ui.js').read_text())
 more = more.replace('/* V15_UI */', (root / 'v15-ui.js').read_text())
-events = '\n'.join((root / f).read_text() for f in ['archive.js','github.js','exchange-ui.js','ui-events.js'])
+more = more.replace('/* DECISION_UI */', (root / 'decision-ui.js').read_text())
+events = '\n'.join((root / f).read_text() for f in ['archive.js','github.js','device.js','exchange-ui.js','ui-events.js'])
 ui = ui.replace('/* UI_MORE */', more.replace('/* UI_EVENTS */', events))
 script = core.replace('/* UI_CODE */', ui)
 # Keep the dev server's live-reload injector from mistaking HTML strings in the
@@ -21,7 +22,7 @@ script = core.replace('/* UI_CODE */', ui)
 script = script.replace('</body', '<\\/body').replace('</head', '<\\/head')
 if '</script' in script.lower():
     raise RuntimeError('Inline script contains a closing script tag')
-css = '\n'.join((root / name).read_text() for name in ['app.css','enhancements.css','online-speech.css','learning.css','reader-record.css','v15.css','v17.css','v18.css','v19.css','output.css','exchange.css'])
+css = '\n'.join((root / name).read_text() for name in ['app.css','enhancements.css','online-speech.css','learning.css','reader-record.css','v15.css','v17.css','v18.css','v19.css','output.css','decision.css','exchange.css'])
 html = template.replace('/* APP_CSS */', css).replace('/* APP_JS */', script)
 out = root / 'dist'
 out.mkdir(exist_ok=True)

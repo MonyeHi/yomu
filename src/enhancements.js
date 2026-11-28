@@ -42,6 +42,12 @@ function openChat(p,selection='',sid='',id=null,target=null,messageId=''){
   const c=id?p.chats.find(x=>x.id===id):{id:uid(),title:str(selection.trim().slice(0,32)||'新对话',150),selection:str(selection,2000),sentenceId:sid,target:normalizeChatTarget(target),createdAt:now(),updatedAt:now(),messages:[]};
   if(!c)return;ui.chat={pid:p.id,thread:c};ui.historyPid=p.id;ui.historyOpen=false;renderChat(undefined,messageId);
 }
+function enterConversation(pid=null){
+  const recent=chatHistory(state,{pid}).at(0);
+  if(recent){openChat(getMaterial(recent.pid),'','',recent.thread.id);return;}
+  const p=getMaterial(pid||ui.readerId)||continueReadingMaterial(state)||state.materials.at(-1);
+  if(p)openChat(p);else openHistory(pid);
+}
 function openHistory(pid=null){
   saveChatDraft();
   if(ui.chat){const p=getMaterial(ui.chat.pid),saved=p?.chats.find(x=>x.id===ui.chat.thread.id);if(saved)ui.chat={pid:p.id,thread:saved};else if(!p||ui.chat.thread.messages.length)ui.chat=null;}
