@@ -4,8 +4,8 @@ const githubStorage='yomu-device-github-v1';
 const personalKeysId='yomu-private-keys';
 let packagedDeepSeek='';
 function readerSource(){
-  if(['file:','content:','blob:'].includes(location.protocol))return 'local-web';
-  return document.querySelector('meta[name="yomu-edition"]')?.content==='pages'?'github-pages':'local-web';
+  if(['file:','content:','blob:'].includes(location.protocol))return 'local';
+  return document.querySelector('meta[name="yomu-edition"]')?.content==='pages'?'github-pages':'local';
 }
 function providerOptions(){
   try{return JSON.parse(localStorage.getItem(providerStorage)||'{}')||{};}catch{return {};}
@@ -14,7 +14,7 @@ function readPrivateKeys(){
   const node=document.getElementById(personalKeysId);
   if(!node)return {};
   node.remove();
-  if(readerSource()!=='local-web')return {};
+  if(readerSource()!=='local')return {};
   try{return JSON.parse(node.textContent)||{};}catch{return {};}
 }
 function rememberProvider(name,key,remember){

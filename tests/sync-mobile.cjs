@@ -40,7 +40,7 @@ const remote=require('./mock-github.cjs')(),delay=ms=>new Promise(resolve=>setTi
   const material=updated.materials.find(p=>p.id===reply.data.pid),chat=material.chats.find(t=>t.id===reply.data.tid);
   const followup=C.askChat(updated,material,chat,'请再举一个例子。');
   C.acceptReplies(updated,{format:'yomu-replies',version:1,replies:[{id:followup.id,data:{answer:[{type:'paragraph',text:'意思是正在下雨。'}],learning_updates:[]}}]});
-  A.capture(rows,before,updated,A.writerId('plugin','other'));await learner.sync(rows,hashes,makeIndex);
+  A.capture(rows,before,updated,A.writerId('chatgpt-plugin','other'));await learner.sync(rows,hashes,makeIndex);
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('#chat-transcript').getByText('意思是正在下雨。',{exact:true}).waitFor({timeout:10000});
   assert.equal(await thread.inputValue(),'还没发送的追问。');
   await page.goto(url+'#settings');await page.reload();await page.locator('[data-action=exchange-open]').first().click();

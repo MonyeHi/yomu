@@ -48,7 +48,7 @@ const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
    await p.goto(url+'#output');const rows=p.locator('.queue-panel [data-action=open-output]');await rows.nth(2).waitFor();assert.equal(batches.length,1);
    await rows.first().click();const answer=p.locator('#output-answer');for(const [value,feedback]of [['はい。','再试一次。'],['ねこです。','表达清楚。']]){await answer.fill(value);await p.locator('#output-answer-form button[type=submit],button[form=output-answer-form]').first().click();await p.getByText(feedback,{exact:true}).first().waitFor();}
    await p.goto(url+'#output');await rows.nth(2).waitFor();assert.deepEqual(batches.map(x=>x.length),[3,1]);assert.deepEqual(answers,[false,true]);assert.ok(depth.length>=1);
-   const packet=JSON.parse(await download(p,'exchange-export'));assert.equal(packet.lastUpdate.source,'local-web');
+   const packet=JSON.parse(await download(p,'exchange-export'));assert.equal(packet.lastUpdate.source,'local');
    await p.goto(url+'#settings');await download(p,'backup');await download(p,'export-app');
    const online='http://127.0.0.1:'+server.address().port+'/',web=await createPage(online+'#settings');
    assert.equal(await web.locator('#api-key').inputValue(),'');await web.locator('#provider-import-file').setInputFiles(personal);

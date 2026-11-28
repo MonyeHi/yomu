@@ -14,7 +14,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### 同步及汇报
 
-- 学习开始先用 `Y sync-info --remote`（已有授权）或 `Y sync-info`。它仅读摘要，返回最近学习变更的时间和来源、上次成功同步时间、本机是否有变更、远端核对结果。网页来源分为 `local-web` 和 `github-pages`。独立工具写入用 `skill`，通过插件写入用 `Y --source plugin 命令`。旧数据来源未知时如实说明。
+- 学习开始先用 `Y sync-info --remote`（已有授权）或 `Y sync-info`。它仅读摘要，返回最近学习变更的时间和来源、上次成功同步时间、本机是否有变更、远端核对结果。网页来源分为 `local`（本地网页）和 `github-pages`（GitHub 网页）。Muse 写入记 `muse`（默认）；ChatGPT 用 skill 写入时用 `Y --source chatgpt-skill` 或设 `YOMU_SOURCE=chatgpt-skill`，插件写入默认记 `chatgpt-plugin`。旧数据来源未知时如实说明。
 - `up-to-date` 时继续学习。已有授权且状态为 `remote-ahead` 或 `local-ahead` 时同步。若为 `both-changed`，先检查两端动了哪些题目、义项或草稿。不同记录可以合并。同一内容存在冲突，或遇到 `needs-check`、`remote-unknown` 且无法核实该同步的档案和版本时，说明情况并询问用户。保留导入记录的原始修改来源。
 - 实际修改后同步并用一句中文汇报写入内容、来源和同步结果。成功以返回的时间为准。离线、未授权或写入失败时说明“仅本地保存”或“等待导入”。用户问“谁最后改的、什么时候同步的”时只查状态。
 

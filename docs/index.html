@@ -2987,7 +2987,7 @@ function createYomuArchive(C) {
     return row;
   }
   function newest(r){return [r.deleted||'',...Object.values(r.clock)].sort().at(-1)||'';}
-  const sourceNames={'local-web':'本地网页版','github-pages':'GitHub 网页版',skill:'Skill',plugin:'插件',import:'文件导入',unknown:'未知来源'};
+  const sourceNames={'local':'本地网页版','github-pages':'GitHub 网页版',muse:'Muse','chatgpt-skill':'ChatGPT Skill','chatgpt-plugin':'ChatGPT 插件',import:'文件导入',unknown:'未知来源','local-web':'本地网页版',skill:'Skill',plugin:'插件'};
   function writerId(source,device){
     const tag=source==='bootstrap'||Object.hasOwn(sourceNames,source)?source:'unknown';
     return 'yomu_'+tag+'_'+String(device).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,65);
@@ -3168,8 +3168,8 @@ const githubStorage='yomu-device-github-v1';
 const personalKeysId='yomu-private-keys';
 let packagedDeepSeek='';
 function readerSource(){
-  if(['file:','content:','blob:'].includes(location.protocol))return 'local-web';
-  return document.querySelector('meta[name="yomu-edition"]')?.content==='pages'?'github-pages':'local-web';
+  if(['file:','content:','blob:'].includes(location.protocol))return 'local';
+  return document.querySelector('meta[name="yomu-edition"]')?.content==='pages'?'github-pages':'local';
 }
 function providerOptions(){
   try{return JSON.parse(localStorage.getItem(providerStorage)||'{}')||{};}catch{return {};}
@@ -3178,7 +3178,7 @@ function readPrivateKeys(){
   const node=document.getElementById(personalKeysId);
   if(!node)return {};
   node.remove();
-  if(readerSource()!=='local-web')return {};
+  if(readerSource()!=='local')return {};
   try{return JSON.parse(node.textContent)||{};}catch{return {};}
 }
 function rememberProvider(name,key,remember){

@@ -30,7 +30,7 @@ codex plugin add yomu@yomu-learning
 
 在自己的 GitHub 账号创建私有的 yomu-data 仓库。网页版接受仅授权该仓库 Contents 读写的细粒度令牌。勾选「在此设备记住令牌」后会在同一浏览器和阅读器地址上重新验证、连接。通过「退出并忘记令牌」解除。设置里的「合入」可将当前设备的学习记录合入首次连接的账号。
 
-「学习档案」显示最近修改的时间和来源，包括本地网页版、GitHub 网页版、独立 Skill、插件和文件导入。携带版本的更新包沿用原修改来源。最近成功同步单独记录。Agent 用 Node 20+，每位学习者使用独立的 `--dir` 目录。以下命令分别查看本机信息、只读核对私库、同步实际变更。
+「学习档案」显示最近修改的时间和来源，包括本地网页版、GitHub 网页版、Muse、ChatGPT Skill、ChatGPT 插件和文件导入。携带版本的更新包沿用原修改来源。最近成功同步单独记录。Agent 用 Node 20+，每位学习者使用独立的 `--dir` 目录。以下命令分别查看本机信息、只读核对私库、同步实际变更。
 
 ```sh
 node skills/study-with-yomu/scripts/yomu.cjs sync-info

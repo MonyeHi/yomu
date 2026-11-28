@@ -8,8 +8,8 @@ function flag(name,fallback=''){const i=args.indexOf('--'+name);if(i<0)return fa
 const root=path.resolve(flag('dir',process.env.YOMU_HOME||path.join(os.homedir(),'.local','share','yomu')));
 const fields=flag('fields').split(',').filter(Boolean),limit=Math.max(1,Math.min(100,Number(flag('limit','12'))||12));
 const bundledPlugin=fs.existsSync(path.resolve(__dirname,'../../../plugin.json'));
-const source=flag('source',process.env.YOMU_SOURCE||(bundledPlugin?'plugin':'skill'));
-if(!['skill','plugin'].includes(source))throw Error('--source 请选择 skill 或 plugin');
+const source=flag('source',process.env.YOMU_SOURCE||(bundledPlugin?'chatgpt-plugin':'muse'));
+if(!['local','github-pages','muse','chatgpt-skill','chatgpt-plugin'].includes(source))throw Error('--source 请选择 local、github-pages、muse、chatgpt-skill 或 chatgpt-plugin');
 const cmd=args.shift()||'help',clock=()=>new Date().toISOString(),print=x=>console.log(JSON.stringify(x,null,2));
 const file=p=>path.join(root,p),read=p=>fs.readFileSync(p,'utf8'),json=p=>JSON.parse(read(p));
 const metaPath=file('.yomu-device.json'),indexPath='archive/v1/index.json',journal=file('.yomu-journal'),lock=file('.yomu-lock');
