@@ -1,0 +1,1 @@
+{"dependencies":{"@excalidraw/excalidraw":"0.18.1","esbuild":"0.28.2","react":"18.3.1","react-dom":"18.3.1"},"description":"Generator for the Yomu interactive Drawcast board (template v2): lesson list page + interactive board + lesson video, one bundle.","name":"yomu-drawcast-board","private":true,"scripts":{"build":"node generate.mjs"},"type":"module","version":"2.0.0"}

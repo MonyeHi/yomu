@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yomu 板书 · {{LESSON_TITLE}}</title>
+<style>
+* { box-sizing: border-box;}
+body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; background: #f8f9fa; color: #1e1e1e;}
+.wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px;}
+h1 { font-size: 22px; margin: 8px 0 4px;}
+.sub { color: #666; margin: 0 0 20px; font-size: 14px;}
+.sentence { background: #fff; border: 1px solid #dee2e6; border-radius: 12px; padding: 18px; margin-bottom: 16px;}
+.sentence .ja { font-size: 22px; line-height: 1.6; margin: 0 0 6px;}
+.sentence .say { color: #555; font-size: 14px; line-height: 1.6; margin: 0 0 14px;}
+.sentence .meta { color: #868e96; font-size: 13px; margin: 0 0 14px;}
+.actions { display: flex; gap: 10px; flex-wrap: wrap;}
+.actions a, .actions button { font-size: 16px; padding: 11px 20px; border-radius: 999px; border: 1px solid #1971c2; background: #1971c2; color: #fff; text-decoration: none; cursor: pointer; font-family: inherit;}
+.actions a.secondary, .actions button.secondary { background: #fff; color: #1971c2;}
+.actions button:disabled { opacity: 0.45; cursor: default;}
+.loading { color: #666; font-size: 15px;}
+.err { color: #c92a2a; font-size: 15px;}
+.note { color: #666; font-size: 13px; margin-top: 24px; line-height: 1.6;}
+.video-modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px;}
+.video-box { background: #000; border-radius: 12px; max-width: 960px; width: 100%; padding: 12px; position: relative;}
+.video-box video { width: 100%; max-height: 78vh; border-radius: 8px; display: block; background: #000;}
+.video-box .cap { color: #ccc; font-size: 13px; margin: 8px 4px 0;}
+.video-close { position: absolute; top: -14px; right: -14px; width: 36px; height: 36px; border-radius: 50%; border: none; background: #fff; color: #1e1e1e; font-size: 16px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.4);}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Yomu 板书 · {{LESSON_TITLE}}</h1>
+<p class="sub">每句话下面有三个入口：对话（带着问题去板书）、白板（互动板书）、视频（Drawcast 讲解视频）。</p>
+<div id="list"><p class="loading">正在加载句子…</p></div>
+<p class="note">白板在浏览器里实时画出来：点白板上的词可以看读音和意思，问问题会画成新分支长在那个词上。分支只存在本机浏览器里，可以在板书的设置里导出，粘贴回聊天存档进 Yomu。</p>
+</div>
+<div id="videoModal" class="video-modal" hidden>
+<div class="video-box">
+<button id="videoClose" class="video-close" title="关闭">✕</button>
+<video id="videoPlayer" controls playsinline preload="metadata"></video>
+<p id="videoCaption" class="cap"></p>
+</div>
+</div>
+<script>
+var VIDEO_URL = {{VIDEO_URL_JSON}};
+var DATA_URL = "./board/data/player-data.json";
+
+function deriveSentences(script) {
+  var seen = {};
+  var out = [];
+  (script.steps || []).forEach(function (s, i) {
+    var ja = (s.ja || "").trim();
+    if (!ja || seen[ja]) return;
+    if (/[。？！]/.test(ja)) {
+      seen[ja] = true;
+      out.push({ ja: ja, step: i + 1, say: s.say || "" });
+    }
+  });
+  return out;
+}
+
+var modal = document.getElementById("videoModal");
+var player = document.getElementById("videoPlayer");
+var caption = document.getElementById("videoCaption");
+function openVideo(ja) {
+  if (!VIDEO_URL) return;
+  player.src = VIDEO_URL;
+  caption.textContent = ja || "";
+  modal.hidden = false;
+  player.play().catch(function () {});
+}
+function closeVideo() {
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+  modal.hidden = true;
+}
+document.getElementById("videoClose").addEventListener("click", closeVideo);
+modal.addEventListener("click", function (e) { if (e.target === modal) closeVideo(); });
+
+fetch(DATA_URL)
+  .then(function (r) { if (!r.ok) throw new Error("读不到 " + DATA_URL + "（HTTP " + r.status + "）"); return r.json(); })
+  .then(function (data) {
+    var sentences = deriveSentences(data.script);
+    var list = document.getElementById("list");
+    if (!sentences.length) {
+      list.innerHTML = "<p class=\"err\">这节课里没有找到完整的句子。</p>";
+      return;
+    }
+    list.innerHTML = "";
+    sentences.forEach(function (s, i) {
+      var card = document.createElement("div");
+      card.className = "sentence";
+      var ja = document.createElement("p");
+      ja.className = "ja";
+      ja.textContent = s.ja;
+      var say = document.createElement("p");
+      say.className = "say";
+      say.textContent = s.say;
+      var meta = document.createElement("p");
+      meta.className = "meta";
+      meta.textContent = "第 " + s.step + " 步 · " + (data.title || "");
+      var actions = document.createElement("div");
+      actions.className = "actions";
+      var talk = document.createElement("a");
+      talk.href = "./board/?sentence=" + i + "&ask=1";
+      talk.textContent = "对话";
+      var board = document.createElement("a");
+      board.href = "./board/?sentence=" + i;
+      board.className = "secondary";
+      board.textContent = "白板";
+      var video = document.createElement("button");
+      video.className = "secondary";
+      video.textContent = "视频";
+      if (!VIDEO_URL) {
+        video.disabled = true;
+        video.textContent = "视频（未生成）";
+      } else {
+        video.addEventListener("click", function () { openVideo(s.ja); });
+      }
+      actions.appendChild(talk);
+      actions.appendChild(board);
+      actions.appendChild(video);
+      card.appendChild(ja);
+      if (s.say) card.appendChild(say);
+      card.appendChild(meta);
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  })
+  .catch(function (e) {
+    document.getElementById("list").innerHTML = "<p class=\"err\">加载失败：" + String(e.message || e) + "</p>";
+  });
+</script>
+</body>
+</html>
