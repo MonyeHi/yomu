@@ -1,0 +1,56 @@
+{
+  "title": "尼泊尔生活重建",
+  "type": "article-reading",
+  "translation_lang": "en",
+  "segments": [
+    {
+      "lang": "ja",
+      "text": "政府は、世界の国々に協力を求めています。",
+      "words": [
+        { "text": "政府", "reading": "せいふ" },
+        { "text": "は", "reading": "は" },
+        { "text": "世界", "reading": "せかい" },
+        { "text": "の", "reading": "の" },
+        { "text": "国々", "reading": "くにぐに" },
+        { "text": "に", "reading": "に" },
+        { "text": "協力", "reading": "きょうりょく" },
+        { "text": "を", "reading": "を" },
+        { "text": "求めています", "reading": "もとめています" }
+      ],
+      "translation": "The government is seeking cooperation from countries around the world."
+    },
+    {
+      "lang": "en",
+      "text": "The government is seeking cooperation from countries around the world.",
+      "translation": "政府は、世界の国々に協力を求めています。"
+    },
+    {
+      "lang": "ja",
+      "text": "冬に向かっていて、人々が安全な場所で暮らせるようにすることが大切です。",
+      "words": [
+        { "text": "冬", "reading": "ふゆ" },
+        { "text": "に", "reading": "に" },
+        { "text": "向かっていて", "reading": "むかっていて" },
+        { "text": "人々", "reading": "ひとびと" },
+        { "text": "が", "reading": "が" },
+        { "text": "安全", "reading": "あんぜん" },
+        { "text": "な", "reading": "な" },
+        { "text": "場所", "reading": "ばしょ" },
+        { "text": "で", "reading": "で" },
+        { "text": "暮らせる", "reading": "くらせる" },
+        { "text": "ように", "reading": "ように" },
+        { "text": "する", "reading": "する" },
+        { "text": "こと", "reading": "こと" },
+        { "text": "が", "reading": "が" },
+        { "text": "大切", "reading": "たいせつ" },
+        { "text": "です", "reading": "です" }
+      ],
+      "translation": "As winter approaches, it is important that people can live in safe places."
+    },
+    {
+      "lang": "en",
+      "text": "As winter approaches, it is important that people can live in safe places.",
+      "translation": "冬に向かっていて、人々が安全な場所で暮らせるようにすることが大切です。"
+    }
+  ]
+}

@@ -1,0 +1,446 @@
+{
+  "title": "多音字测试",
+  "type": "article-reading",
+  "translation_lang": "en",
+  "basename": "多音字测试-文章朗读-英译-20261130",
+  "createdAt": "2026-11-30T16:38:39.430Z",
+  "durationSec": 11.7,
+  "files": {
+    "mp3": "/tmp/yomu-audio-hg/多音字测试-文章朗读-英译-20261130.mp3",
+    "srt": "/tmp/yomu-audio-hg/多音字测试-文章朗读-英译-20261130.srt",
+    "vtt": "/tmp/yomu-audio-hg/多音字测试-文章朗读-英译-20261130.vtt",
+    "mp4": null
+  },
+  "config": {
+    "speed": {
+      "en": 1,
+      "ja": 1,
+      "zh": 1
+    },
+    "voices": {
+      "en": 0,
+      "en2": 1,
+      "ja": 2,
+      "ja2": 8,
+      "zh": "lin"
+    },
+    "translation": {
+      "generate": true,
+      "lang": "zh",
+      "read_aloud": true
+    },
+    "subtitles": {
+      "level": "word"
+    },
+    "video": {
+      "enabled": false,
+      "quality": "720p",
+      "style": "karaoke"
+    }
+  },
+  "material": null,
+  "segments": [
+    {
+      "lang": "ja",
+      "text": "あの方は先生です。",
+      "translation": "That person is a teacher.",
+      "words": [
+        {
+          "reading": "あの",
+          "text": "あの"
+        },
+        {
+          "reading": "かた",
+          "text": "方"
+        },
+        {
+          "reading": "は",
+          "text": "は"
+        },
+        {
+          "reading": "せんせい",
+          "text": "先生"
+        },
+        {
+          "reading": "です",
+          "text": "です"
+        }
+      ],
+      "kanaIdx": [
+        1
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "That person is a teacher.",
+      "translation": "あの方は先生です。"
+    },
+    {
+      "lang": "ja",
+      "text": "今日は日が暮れるのが早いです。",
+      "translation": "Today the sun sets early.",
+      "words": [
+        {
+          "reading": "きょう",
+          "text": "今日"
+        },
+        {
+          "reading": "は",
+          "text": "は"
+        },
+        {
+          "reading": "ひ",
+          "text": "日"
+        },
+        {
+          "reading": "が",
+          "text": "が"
+        },
+        {
+          "reading": "くれる",
+          "text": "暮れる"
+        },
+        {
+          "reading": "の",
+          "text": "の"
+        },
+        {
+          "reading": "が",
+          "text": "が"
+        },
+        {
+          "reading": "はやい",
+          "text": "早い"
+        },
+        {
+          "reading": "です",
+          "text": "です"
+        }
+      ],
+      "kanaIdx": [
+        2
+      ]
+    },
+    {
+      "lang": "en",
+      "text": "Today the sun sets early.",
+      "translation": "今日は日が暮れるのが早いです。"
+    },
+    {
+      "lang": "en",
+      "pron": {
+        "read": "rɛd"
+      },
+      "text": "I read the book yesterday.",
+      "translation": "昨日、私は本を読みました。"
+    },
+    {
+      "lang": "en",
+      "pron": {
+        "lead": "lɛd"
+      },
+      "text": "The pipe is made of lead.",
+      "translation": "そのパイプは鉛でできています。"
+    }
+  ],
+  "annotations": {
+    "applied": [
+      {
+        "lang": "ja",
+        "word": "方",
+        "reading": "かた",
+        "readings": [
+          "ほう",
+          "かた",
+          "さま",
+          "がた",
+          "へ"
+        ],
+        "source": "cache",
+        "sentence": "あの方は先生です。"
+      },
+      {
+        "lang": "ja",
+        "word": "日",
+        "reading": "ひ",
+        "readings": [
+          "にち",
+          "ひ",
+          "んち",
+          "ち",
+          "か"
+        ],
+        "source": "cache",
+        "sentence": "今日は日が暮れるのが早いです。"
+      }
+    ],
+    "flagged": []
+  },
+  "scriptFile": null,
+  "timeline": [
+    {
+      "lang": "ja",
+      "text": "あの方は先生です。",
+      "words": [
+        {
+          "text": "あの",
+          "tts": "あの",
+          "start": 0.1,
+          "end": 0.3421635091304779
+        },
+        {
+          "text": "方",
+          "tts": "方",
+          "start": 0.3421635091304779,
+          "end": 0.5741018265485763
+        },
+        {
+          "text": "は",
+          "tts": "は",
+          "start": 0.5741018265485763,
+          "end": 0.7002266630530357
+        },
+        {
+          "text": "先生",
+          "tts": "先生",
+          "start": 0.7002266630530357,
+          "end": 1.1640765875577928
+        },
+        {
+          "text": "です",
+          "tts": "です",
+          "start": 1.1640765875577928,
+          "end": 1.465589551627636
+        }
+      ],
+      "translation": "That person is a teacher.",
+      "start": 0,
+      "end": 1.568
+    },
+    {
+      "lang": "en",
+      "text": "That person is a teacher.",
+      "words": [
+        {
+          "text": "That",
+          "tts": "That",
+          "start": 1.968,
+          "end": 2.2419199400190184
+        },
+        {
+          "text": "person",
+          "tts": "person",
+          "start": 2.2419199400190184,
+          "end": 2.576930851193524
+        },
+        {
+          "text": "is",
+          "tts": "is",
+          "start": 2.576930851193524,
+          "end": 2.806301063077561
+        },
+        {
+          "text": "a",
+          "tts": "a",
+          "start": 2.806301063077561,
+          "end": 3.0270708433911198
+        },
+        {
+          "text": "teacher.",
+          "tts": "teacher",
+          "start": 3.0270708433911198,
+          "end": 3.3553333333333333
+        }
+      ],
+      "translation": "あの方は先生です。",
+      "start": 1.968,
+      "end": 3.3553333333333333
+    },
+    {
+      "lang": "ja",
+      "text": "今日は日が暮れるのが早いです。",
+      "words": [
+        {
+          "text": "今日",
+          "tts": "今日",
+          "start": 3.8553333333333333,
+          "end": 4.116918025036653
+        },
+        {
+          "text": "は",
+          "tts": "は",
+          "start": 4.116918025036653,
+          "end": 4.250337762256463
+        },
+        {
+          "text": "日",
+          "tts": "日",
+          "start": 4.250337762256463,
+          "end": 4.3698815456231435
+        },
+        {
+          "text": "が",
+          "tts": "が",
+          "start": 4.3698815456231435,
+          "end": 4.508828265090783
+        },
+        {
+          "text": "暮れる",
+          "tts": "暮れる",
+          "start": 4.508828265090783,
+          "end": 4.807736575101813
+        },
+        {
+          "text": "の",
+          "tts": "の",
+          "start": 4.807736575101813,
+          "end": 4.926486066972216
+        },
+        {
+          "text": "が",
+          "tts": "が",
+          "start": 4.926486066972216,
+          "end": 5.047561443840464
+        },
+        {
+          "text": "早い",
+          "tts": "早い",
+          "start": 5.047561443840464,
+          "end": 5.405185892676314
+        },
+        {
+          "text": "です",
+          "tts": "です",
+          "start": 5.405185892676314,
+          "end": 5.689537770544489
+        }
+      ],
+      "translation": "Today the sun sets early.",
+      "start": 3.755333333333333,
+      "end": 5.792666666666666
+    },
+    {
+      "lang": "en",
+      "text": "Today the sun sets early.",
+      "words": [
+        {
+          "text": "Today",
+          "tts": "Today",
+          "start": 6.192666666666667,
+          "end": 6.533773784271762
+        },
+        {
+          "text": "the",
+          "tts": "the",
+          "start": 6.533773784271762,
+          "end": 6.696479466929288
+        },
+        {
+          "text": "sun",
+          "tts": "sun",
+          "start": 6.696479466929288,
+          "end": 7.047504393856177
+        },
+        {
+          "text": "sets",
+          "tts": "sets",
+          "start": 7.047504393856177,
+          "end": 7.426823371400794
+        },
+        {
+          "text": "early.",
+          "tts": "early",
+          "start": 7.426823371400794,
+          "end": 7.76525
+        }
+      ],
+      "translation": "今日は日が暮れるのが早いです。",
+      "start": 6.192666666666667,
+      "end": 7.76525
+    },
+    {
+      "lang": "en",
+      "text": "I read the book yesterday.",
+      "words": [
+        {
+          "text": "I",
+          "tts": "I",
+          "start": 8.16525,
+          "end": 8.40344722565648
+        },
+        {
+          "text": "read",
+          "tts": "red",
+          "start": 8.40344722565648,
+          "end": 8.693015967687929
+        },
+        {
+          "text": "the",
+          "tts": "the",
+          "start": 8.693015967687929,
+          "end": 8.844714667123853
+        },
+        {
+          "text": "book",
+          "tts": "book",
+          "start": 8.844714667123853,
+          "end": 9.139698244665096
+        },
+        {
+          "text": "yesterday.",
+          "tts": "yesterday",
+          "start": 9.139698244665096,
+          "end": 9.602708333333334
+        }
+      ],
+      "translation": "昨日、私は本を読みました。",
+      "start": 8.16525,
+      "end": 9.602708333333334
+    },
+    {
+      "lang": "en",
+      "text": "The pipe is made of lead.",
+      "words": [
+        {
+          "text": "The",
+          "tts": "The",
+          "start": 10.002708333333334,
+          "end": 10.13045701460601
+        },
+        {
+          "text": "pipe",
+          "tts": "pipe",
+          "start": 10.13045701460601,
+          "end": 10.345616380593544
+        },
+        {
+          "text": "is",
+          "tts": "is",
+          "start": 10.345616380593544,
+          "end": 10.55703425124818
+        },
+        {
+          "text": "made",
+          "tts": "made",
+          "start": 10.55703425124818,
+          "end": 10.827871744658419
+        },
+        {
+          "text": "of",
+          "tts": "of",
+          "start": 10.827871744658419,
+          "end": 11.013940984432661
+        },
+        {
+          "text": "lead.",
+          "tts": "led",
+          "start": 11.013940984432661,
+          "end": 11.259500000000001
+        }
+      ],
+      "translation": "そのパイプは鉛でできています。",
+      "start": 10.002708333333334,
+      "end": 11.259500000000001
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "defaults": {
+    "type": "article-reading"
+  },
+  "estimation": {
+    "en_words_per_min": 160,
+    "gap_sec": 0.4,
+    "ja_mora_per_sec": 7.0,
+    "margin": 1.15,
+    "zh_chars_per_min": 240
+  },
+  "homographs": {
+    "defaults": {
+      "bass": {
+        "gloss": "a fish",
+        "ipa": "beɪs",
+        "pos": "noun"
+      },
+      "close": {
+        "gloss": "to shut",
+        "ipa": "kloʊz",
+        "pos": "verb"
+      },
+      "lead": {
+        "gloss": "to guide; to be in front",
+        "ipa": "liːd",
+        "pos": "verb"
+      },
+      "live": {
+        "gloss": "to be alive; to reside",
+        "ipa": "lɪv",
+        "pos": "verb"
+      },
+      "read": {
+        "gloss": "to read (present tense)",
+        "ipa": "riːd",
+        "pos": "verb"
+      },
+      "tear": {
+        "gloss": "to rip",
+        "ipa": "tɪər",
+        "pos": "verb"
+      },
+      "wind": {
+        "gloss": "moving air",
+        "ipa": "wɪnd",
+        "pos": "noun"
+      }
+    },
+    "en": {
+      "enabled": true
+    },
+    "enabled": true,
+    "ja": {
+      "api": "https://jisho.org/api/v1/search/words?keyword=",
+      "enabled": true,
+      "timeout_ms": 8000
+    }
+  },
+  "length": {
+    "max_minutes": 30,
+    "target_minutes": null
+  },
+  "script_review": true,
+  "shadowing": {
+    "chunk_mode": "phrase",
+    "chunk_words": 4,
+    "final_readthrough": true,
+    "pause_multiplier": 2,
+    "prompt": "Please repeat after me",
+    "slow_speed": 0.75
+  },
+  "speed": {
+    "en": 1.0,
+    "ja": 1.0,
+    "zh": 1.0
+  },
+  "subtitles": {
+    "level": "word",
+    "style": {
+      "ja": { "fontSize": 44, "color": "#FFFFFF", "bold": true, "marginV": 170 },
+      "translation": { "fontSize": 34, "color": "#CFCFCF", "bold": false, "marginV": 103 },
+      "highlight": "#FFCC00",
+      "marginL": 40,
+      "marginR": 40,
+      "highlightPunctuation": true
+    }
+  },
+  "translation": {
+    "generate": true,
+    "lang": "zh",
+    "read_aloud": true
+  },
+  "version": 1,
+  "video": {
+    "crf": 23,
+    "enabled": false,
+    "quality": "720p",
+    "style": "karaoke"
+  },
+  "voices": {
+    "en": 0,
+    "en2": 1,
+    "ja": 2,
+    "ja2": 8,
+    "zh": "lin"
+  }
+}

@@ -1,0 +1,530 @@
+{
+  "title": "尼泊尔生活重建",
+  "type": "article-reading",
+  "translation_lang": "en",
+  "basename": "尼泊尔生活重建-文章朗读-英译-20261130-v5",
+  "createdAt": "2026-11-30T17:22:16.068Z",
+  "durationSec": 18.2,
+  "files": {
+    "mp3": "/home/hatch/workspace/your_files/尼泊尔生活重建-文章朗读-英译-20261130-v5.mp3",
+    "srt": "/home/hatch/workspace/your_files/尼泊尔生活重建-文章朗读-英译-20261130-v5.srt",
+    "vtt": "/home/hatch/workspace/your_files/尼泊尔生活重建-文章朗读-英译-20261130-v5.vtt",
+    "mp4": "/home/hatch/workspace/your_files/尼泊尔生活重建-文章朗读-英译-20261130-v5.mp4"
+  },
+  "config": {
+    "speed": {
+      "en": 1,
+      "ja": 1,
+      "zh": 1
+    },
+    "voices": {
+      "en": 0,
+      "en2": 1,
+      "ja": 2,
+      "ja2": 8,
+      "zh": "lin"
+    },
+    "translation": {
+      "generate": true,
+      "lang": "zh",
+      "read_aloud": true
+    },
+    "subtitles": {
+      "level": "word",
+      "style": {
+        "ja": {
+          "fontSize": 44,
+          "color": "#FFFFFF",
+          "bold": true,
+          "marginV": 170
+        },
+        "translation": {
+          "fontSize": 34,
+          "color": "#CFCFCF",
+          "bold": false,
+          "marginV": 103
+        },
+        "highlight": "#FFCC00",
+        "marginL": 40,
+        "marginR": 40,
+        "highlightPunctuation": true
+      }
+    },
+    "video": {
+      "enabled": true,
+      "quality": "720p",
+      "style": "karaoke"
+    }
+  },
+  "material": null,
+  "segments": [
+    {
+      "lang": "ja",
+      "text": "政府は、世界の国々に協力を求めています。",
+      "words": [
+        {
+          "text": "政府",
+          "reading": "せいふ"
+        },
+        {
+          "text": "は",
+          "reading": "は"
+        },
+        {
+          "text": "世界",
+          "reading": "せかい"
+        },
+        {
+          "text": "の",
+          "reading": "の"
+        },
+        {
+          "text": "国々",
+          "reading": "くにぐに"
+        },
+        {
+          "text": "に",
+          "reading": "に"
+        },
+        {
+          "text": "協力",
+          "reading": "きょうりょく"
+        },
+        {
+          "text": "を",
+          "reading": "を"
+        },
+        {
+          "text": "求めています",
+          "reading": "もとめています"
+        }
+      ],
+      "translation": "The government is seeking cooperation from countries around the world."
+    },
+    {
+      "lang": "en",
+      "text": "The government is seeking cooperation from countries around the world.",
+      "translation": "政府は、世界の国々に協力を求めています。"
+    },
+    {
+      "lang": "ja",
+      "text": "冬に向かっていて、人々が安全な場所で暮らせるようにすることが大切です。",
+      "words": [
+        {
+          "text": "冬",
+          "reading": "ふゆ"
+        },
+        {
+          "text": "に",
+          "reading": "に"
+        },
+        {
+          "text": "向かっていて",
+          "reading": "むかっていて"
+        },
+        {
+          "text": "人々",
+          "reading": "ひとびと"
+        },
+        {
+          "text": "が",
+          "reading": "が"
+        },
+        {
+          "text": "安全",
+          "reading": "あんぜん"
+        },
+        {
+          "text": "な",
+          "reading": "な"
+        },
+        {
+          "text": "場所",
+          "reading": "ばしょ"
+        },
+        {
+          "text": "で",
+          "reading": "で"
+        },
+        {
+          "text": "暮らせる",
+          "reading": "くらせる"
+        },
+        {
+          "text": "ように",
+          "reading": "ように"
+        },
+        {
+          "text": "する",
+          "reading": "する"
+        },
+        {
+          "text": "こと",
+          "reading": "こと"
+        },
+        {
+          "text": "が",
+          "reading": "が"
+        },
+        {
+          "text": "大切",
+          "reading": "たいせつ"
+        },
+        {
+          "text": "です",
+          "reading": "です"
+        }
+      ],
+      "translation": "As winter approaches, it is important that people can live in safe places."
+    },
+    {
+      "lang": "en",
+      "text": "As winter approaches, it is important that people can live in safe places.",
+      "translation": "冬に向かっていて、人々が安全な場所で暮らせるようにすることが大切です。",
+      "pron": {
+        "live": "lɪv"
+      }
+    }
+  ],
+  "annotations": {
+    "applied": [
+      {
+        "lang": "en",
+        "word": "live",
+        "ipa": "lɪv",
+        "pos": "verb",
+        "gloss": "to be alive; to reside",
+        "respelling": "liv",
+        "sentence": "As winter approaches, it is important th"
+      }
+    ],
+    "flagged": []
+  },
+  "scriptFile": "/home/hatch/workspace/your_files/尼泊尔生活重建-文章朗读-英译-20261130-v5.script.txt",
+  "timeline": [
+    {
+      "lang": "ja",
+      "text": "政府は、世界の国々に協力を求めています。",
+      "words": [
+        {
+          "text": "政府",
+          "tts": "政府",
+          "start": 0.1,
+          "end": 0.5407016411423683
+        },
+        {
+          "text": "は",
+          "tts": "は",
+          "start": 0.5407016411423683,
+          "end": 0.7333416700363159
+        },
+        {
+          "text": "世界",
+          "tts": "世界",
+          "start": 1.023102468252182,
+          "end": 1.392676292359829
+        },
+        {
+          "text": "の",
+          "tts": "の",
+          "start": 1.392676292359829,
+          "end": 1.5290255308151246
+        },
+        {
+          "text": "国々",
+          "tts": "国々",
+          "start": 1.5290255308151246,
+          "end": 1.9999980315566064
+        },
+        {
+          "text": "に",
+          "tts": "に",
+          "start": 1.9999980315566064,
+          "end": 2.143365962803364
+        },
+        {
+          "text": "協力",
+          "tts": "協力",
+          "start": 2.143365962803364,
+          "end": 2.623294620215893
+        },
+        {
+          "text": "を",
+          "tts": "を",
+          "start": 2.623294620215893,
+          "end": 2.7198186725378037
+        },
+        {
+          "text": "求めています",
+          "tts": "求めています",
+          "start": 2.7198186725378037,
+          "end": 3.5911569356918336
+        }
+      ],
+      "translation": "The government is seeking cooperation from countries around the world.",
+      "start": 0,
+      "end": 3.68
+    },
+    {
+      "lang": "en",
+      "text": "The government is seeking cooperation from countries around the world.",
+      "words": [
+        {
+          "text": "The",
+          "tts": "The",
+          "start": 4.08,
+          "end": 4.243264159872457
+        },
+        {
+          "text": "government",
+          "tts": "government",
+          "start": 4.243264159872457,
+          "end": 4.751675268741256
+        },
+        {
+          "text": "is",
+          "tts": "is",
+          "start": 4.751675268741256,
+          "end": 5.021869533688516
+        },
+        {
+          "text": "seeking",
+          "tts": "seeking",
+          "start": 5.021869533688516,
+          "end": 5.405389387915726
+        },
+        {
+          "text": "cooperation",
+          "tts": "cooperation",
+          "start": 5.405389387915726,
+          "end": 6.023689260440212
+        },
+        {
+          "text": "from",
+          "tts": "from",
+          "start": 6.023689260440212,
+          "end": 6.346750869120655
+        },
+        {
+          "text": "countries",
+          "tts": "countries",
+          "start": 6.346750869120655,
+          "end": 6.827786914756217
+        },
+        {
+          "text": "around",
+          "tts": "around",
+          "start": 6.827786914756217,
+          "end": 7.226608114371436
+        },
+        {
+          "text": "the",
+          "tts": "the",
+          "start": 7.226608114371436,
+          "end": 7.389872274243893
+        },
+        {
+          "text": "world.",
+          "tts": "world",
+          "start": 7.389872274243893,
+          "end": 7.782208333333333
+        }
+      ],
+      "translation": "政府は、世界の国々に協力を求めています。",
+      "start": 4.08,
+      "end": 7.782208333333333
+    },
+    {
+      "lang": "ja",
+      "text": "冬に向かっていて、人々が安全な場所で暮らせるようにすることが大切です。",
+      "words": [
+        {
+          "text": "冬",
+          "tts": "冬",
+          "start": 8.282208333333333,
+          "end": 8.534877667744954
+        },
+        {
+          "text": "に",
+          "tts": "に",
+          "start": 8.534877667744954,
+          "end": 8.658397498150666
+        },
+        {
+          "text": "向かっていて",
+          "tts": "向かっていて",
+          "start": 8.658397498150666,
+          "end": 9.409300642629464
+        },
+        {
+          "text": "人々",
+          "tts": "人々",
+          "start": 9.70268111171325,
+          "end": 10.170313301106294
+        },
+        {
+          "text": "が",
+          "tts": "が",
+          "start": 10.170313301106294,
+          "end": 10.317728581448396
+        },
+        {
+          "text": "安全",
+          "tts": "安全",
+          "start": 10.317728581448396,
+          "end": 10.71351965012153
+        },
+        {
+          "text": "な",
+          "tts": "な",
+          "start": 10.71351965012153,
+          "end": 10.827480370720227
+        },
+        {
+          "text": "場所",
+          "tts": "場所",
+          "start": 10.827480370720227,
+          "end": 11.073645333369573
+        },
+        {
+          "text": "で",
+          "tts": "で",
+          "start": 11.073645333369573,
+          "end": 11.202054890414079
+        },
+        {
+          "text": "暮らせる",
+          "tts": "暮らせる",
+          "start": 11.202054890414079,
+          "end": 11.66316620687147
+        },
+        {
+          "text": "ように",
+          "tts": "ように",
+          "start": 11.66316620687147,
+          "end": 11.986076918040713
+        },
+        {
+          "text": "する",
+          "tts": "する",
+          "start": 11.986076918040713,
+          "end": 12.222348142956694
+        },
+        {
+          "text": "こと",
+          "tts": "こと",
+          "start": 12.222348142956694,
+          "end": 12.430700753425558
+        },
+        {
+          "text": "が",
+          "tts": "が",
+          "start": 12.430700753425558,
+          "end": 12.568845768069227
+        },
+        {
+          "text": "大切",
+          "tts": "大切",
+          "start": 12.568845768069227,
+          "end": 13.025114264880617
+        },
+        {
+          "text": "です",
+          "tts": "です",
+          "start": 13.025114264880617,
+          "end": 13.32634974697729
+        }
+      ],
+      "translation": "As winter approaches, it is important that people can live in safe places.",
+      "start": 8.182208333333334,
+      "end": 13.344875
+    },
+    {
+      "lang": "en",
+      "text": "As winter approaches, it is important that people can live in safe places.",
+      "words": [
+        {
+          "text": "As",
+          "tts": "As",
+          "start": 13.744875,
+          "end": 13.985641195887663
+        },
+        {
+          "text": "winter",
+          "tts": "winter",
+          "start": 13.985641195887663,
+          "end": 14.322457024316353
+        },
+        {
+          "text": "approaches,",
+          "tts": "approaches",
+          "start": 14.322457024316353,
+          "end": 14.78245182439376
+        },
+        {
+          "text": "it",
+          "tts": "it",
+          "start": 14.78245182439376,
+          "end": 14.927783747503192
+        },
+        {
+          "text": "is",
+          "tts": "is",
+          "start": 14.927783747503192,
+          "end": 15.169673643827268
+        },
+        {
+          "text": "important",
+          "tts": "important",
+          "start": 15.169673643827268,
+          "end": 15.598178076912811
+        },
+        {
+          "text": "that",
+          "tts": "that",
+          "start": 15.598178076912811,
+          "end": 15.887049353387875
+        },
+        {
+          "text": "people",
+          "tts": "people",
+          "start": 15.887049353387875,
+          "end": 16.193257722310456
+        },
+        {
+          "text": "can",
+          "tts": "can",
+          "start": 16.193257722310456,
+          "end": 16.473406943017167
+        },
+        {
+          "text": "live",
+          "tts": "liv",
+          "start": 16.473406943017167,
+          "end": 16.768217778941843
+        },
+        {
+          "text": "in",
+          "tts": "in",
+          "start": 16.768217778941843,
+          "end": 17.036648409383105
+        },
+        {
+          "text": "safe",
+          "tts": "safe",
+          "start": 17.036648409383105,
+          "end": 17.36506323931099
+        },
+        {
+          "text": "places.",
+          "tts": "places",
+          "start": 17.36506323931099,
+          "end": 17.754291666666667
+        }
+      ],
+      "translation": "冬に向かっていて、人々が安全な場所で暮らせるようにすることが大切です。",
+      "start": 13.744875,
+      "end": 17.754291666666667
+    }
+  ]
+}
