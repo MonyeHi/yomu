@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { setTimeout as pauseFor } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import boardTools from '../../src/board.js';
@@ -28,6 +29,18 @@ function run(program,args,options={}) {
   const result = spawnSync(program,args,{timeout:120000,maxBuffer:24*1024*1024,...options});
   if(result.status!==0)throw Error(program+' failed: '+(result.error?.message||result.stderr?.toString().trim()||result.status));
   return result.stdout;
+}
+
+async function withVoicevoxRetry(operation) {
+  for(let attempt=1;attempt<=3;attempt++){
+    try{return await operation();}
+    catch(error){
+      const transient=error instanceof TypeError||['TimeoutError','AbortError'].includes(error.name)||/failed \(5\d\d\)/.test(error.message);
+      if(!transient||attempt===3)throw error;
+      console.warn('VOICEVOX connection interrupted. Retrying ('+(attempt+1)+'/3).');
+      await pauseFor(750*attempt);
+    }
+  }
 }
 
 function loadEnglish() {
@@ -69,13 +82,16 @@ async function build(key,board,english,work) {
       append(englishPcm(english,sentence.text));append(pause);
     }
     if(index===0){
-      const ja=await synthesizeWav(board.ja,speaker,jaSpeed);
+      const ja=await withVoicevoxRetry(()=>synthesizeWav(board.ja,speaker,jaSpeed));
       const pcm=run('ffmpeg',['-v','error','-i','pipe:0','-f','s16le','-ac','1','-ar',String(rate),'pipe:1'],{input:ja.wav});
       const jaStart=frames/rate;
       if(board.words.length){
         const timing=moraWordTimings(ja.query,board.words,jaSpeed);
-        if(timing.ok && Math.abs(timing.duration-pcm.length/2/rate)<0.18){
+        const drift=Math.abs(timing.duration-pcm.length/2/rate);
+        if(timing.ok && drift<0.18){
           entry.words=timing.words.map((w,i)=>({offset:board.words[i].start,start:jaStart+w.start,end:jaStart+w.end}));
+        }else{
+          console.warn('Japanese word timing unavailable for '+key.slice(0,12)+': '+(timing.ok?'audio differs by '+drift.toFixed(3)+' s':'the supplied readings differ from VOICEVOX moras')+'.');
         }
       }
       append(pcm);append(pause);
@@ -93,7 +109,7 @@ if(mode==='pending'){console.log(requests.length);process.exit(0);}
 if(!requests.length)process.exit(0);
 mkdirSync(results,{recursive:true});
 if(!await engineUp())throw Error('VOICEVOX is unavailable');
-await audioQuery('日本語',speaker);
+await withVoicevoxRetry(()=>audioQuery('日本語',speaker));
 const english=loadEnglish();
 let failures=0;
 for(const name of requests){

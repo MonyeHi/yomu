@@ -43,7 +43,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
-      - uses: actions/cache@v4
+      - id: model-cache
+        uses: actions/cache/restore@v4
         if: steps.queue.outputs.count != '0'
         with:
           path: ${{ runner.temp }}/yomu-models/kokoro-en-v0_19
@@ -68,6 +69,11 @@ jobs:
           done
           docker logs --tail 20 yomu-voicevox
           exit 1
+      - uses: actions/cache/save@v4
+        if: steps.queue.outputs.count != '0' && steps.model-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/yomu-models/kokoro-en-v0_19
+          key: yomu-kokoro-en-v0_19-linux-v1
       - name: Synthesize and align boards
         id: synthesis
         if: steps.queue.outputs.count != '0'
