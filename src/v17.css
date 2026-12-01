@@ -1,3 +1,3 @@
 .token.annotation-pending{border-bottom:1px dashed #bac6ad;color:inherit;cursor:pointer}.token.annotation-pending:hover{background:#edf2e5}.sentence-line ruby{ruby-position:over;ruby-align:center}.sentence-line rt{letter-spacing:0;font-size:.48em;line-height:1.2}.pending-word-help{margin:10px 0 20px}.pending-word-help+.sense-source-sentence{font-size:18px}
 
-.sentence-actions [data-action="regenerate-sentence"]{color:#7c916b}.sentence-actions{justify-content:flex-end}
+.sentence-actions [data-action="regenerate-sentence"]{color:#7c916b}.sentence-actions{justify-content:safe flex-end}
