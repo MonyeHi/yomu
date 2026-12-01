@@ -1,4 +1,5 @@
 function showModal(title,content,footer='',opts={}){
+  disposeBoardPlayer();
   if(!ui.modal)lastFocus=document.activeElement;
   if(ui.modal?.type==='chat'&&!opts.chat)rememberChatPosition();
   ui.modal={type:opts.type||'generic',...opts};
@@ -7,7 +8,7 @@ function showModal(title,content,footer='',opts={}){
   $('#modal-host').innerHTML='<div class="modal-backdrop"><section class="modal '+(opts.large?'large ':'')+(opts.chat?'chat-modal':'')+'" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><header class="modal-header">'+header+'</header><div class="modal-content '+(opts.chat?'chat-layout'+(ui.historyOpen?' show-history':''):'')+'">'+content+'</div>'+footer+'</section></div>';
   $('.modal').focus({preventScroll:true});
 }
-function closeModal(){if(ui.modal?.type==='chat')rememberChatPosition();saveChatDraft();ui.pendingSenseAssignment=null;ui.modal=null;$('#modal-host').innerHTML='';document.body.style.overflow='';ui.selection=null;$('#selection-bar').hidden=true;lastFocus?.focus?.({preventScroll:true});}
+function closeModal(){disposeBoardPlayer();if(ui.modal?.type==='chat')rememberChatPosition();saveChatDraft();ui.pendingSenseAssignment=null;ui.modal=null;$('#modal-host').innerHTML='';document.body.style.overflow='';ui.selection=null;$('#selection-bar').hidden=true;lastFocus?.focus?.({preventScroll:true});}
 function modalFooter(buttons){return '<footer class="modal-footer">'+buttons+'</footer>';}
 function confirmDialog(title,message,label,fn){ui.confirm=fn;showModal(title,message,modalFooter('<button class="button secondary" data-action="close-modal">取消</button><button class="button danger" data-action="confirm">'+label+'</button>'),{type:'confirm'});}
 function isWorking(){if(!job)return false;toast('请先等待或取消当前 AI 任务。');return true;}
@@ -165,7 +166,7 @@ async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
     for(let i=0;i<groups.length;i++){
       const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
         onProgress:({attempt,pending,context})=>updateJob('第 '+(i+1)+' / '+groups.length+' 批 · '+pending.length+' 句 · '+(attempt===1?'分析中':'仅重试未完成句子 '+attempt+' / 3')+' · 学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' + 复现 '+context.counts.weakWords+' 项':'')),
-        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
+        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA+'\n'+Core.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
       failures.push(...result.errors);
     }
     if(failures.length){p.analysisError='有 '+failures.length+' 句尝试 3 次后仍未完成；原文和已保存注释保留。'+failures.slice(0,3).map(x=>'［'+x.id+'］'+x.message).join(' ');await persist();throw new Error(p.analysisError);}
@@ -187,6 +188,7 @@ async function sendChat(question,retryId=null){
       const eventId=c.id+'|'+user.id,allowLearning=job.config.autoLearn&&isLearningQuestion(user.content),targets=questionTargets(state,p,c,user.content);
       if(allowLearning){for(const raw of targets)recordQuestionItem(state,p,raw,eventId,'直接询问「'+raw.lemma+'」'+(raw.sense?'（'+raw.sense+'）':'')+'：'+user.content);user.learningNotice=learningNoticeForEvent(eventId);await persist();refreshChat(user.id);}
       const scope=chatLearningScope(p,c,user.content);
+      if(scope.context.sentence_id&&!c.sentenceId)c.sentenceId=scope.context.sentence_id;
       const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean)});
       updateJob('结合原句 · 匹配学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' · 额外复现 '+context.counts.weakWords+' 项':''));
       const prior=boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),job.config.context);
@@ -195,7 +197,7 @@ async function sendChat(question,retryId=null){
       let requestTarget=aiTarget(state,c.target);if(requestTarget){const record=findLearning(state,c.target?.learningId||c.target||'');const ref=Object.keys(context.refs).find(key=>context.refs[key]===record?.id);delete requestTarget.learningId;if(ref)requestTarget.learning_ref=ref;if(scope.context.selected_sentence){delete requestTarget.example;delete requestTarget.translation;}requestTarget=Object.fromEntries(Object.entries(requestTarget).filter(([,value])=>value!==''&&value!==null&&value!==undefined));}
       const payload={reading_profile:state.profile,...(scope.full?{passage:p.text,analysis_summary:str(p.analysis?.summary,800)}:{}),selected_text:c.selection,target:requestTarget,...scope.context,learning_context:context.counts.related||context.counts.weakWords?context.data:undefined};
       const depth=typeof decisionExplanationDepth==='function'?await decisionExplanationDepth(payload,user.content,signal):null;
-      const instructions=system+'\n结合 selected_sentence 解释本句的用法。history 是之前的问答，仅供理解追问；只回答 question，只依据本轮提问更新档案。'+(typeof decisionDepthInstruction==='function'?decisionDepthInstruction(depth):'');
+      const instructions=system+'\n结合 selected_sentence 解释本句的用法。history 是之前的问答，仅供理解追问；只回答 question，只依据本轮提问更新档案。'+(typeof decisionDepthInstruction==='function'?decisionDepthInstruction(depth):'')+(scope.context.selected_sentence?'\n'+Core.BOARD_RULES+' 板书说明针对本轮问题。':'');
       const input={role:'user',content:'请回答 JSON 数据中的 question。\n'+JSON.stringify({...payload,...(prior.length?{history:prior}:{}),question:user.content})};
       let repair=false;
       const answer=await withRetry(async attempt=>{
@@ -203,13 +205,13 @@ async function sendChat(question,retryId=null){
         const hint=repair?'\n上次没有收到完整答案。直接从 { 开始写一个完整的 JSON 对象，只需一条能回答当前问题的简短 paragraph；如需例句，可再加一个 example。不要照抄历史。':'';
         try{
           const data=await callAI([{role:'system',content:instructions+hint},input],{json:true,enforceJSON:!repair,maxTokens:5000,signal});
-          return parseChatResponse(data);
+          return {...parseChatResponse(data),board:Core.saveBoard(data.board,scope.context.selected_sentence,p.analysis?.sentences.find(x=>x.id===scope.context.sentence_id)?.tokens)};
         }catch(error){
           if(['empty-content','invalid-json','invalid-answer','truncated-content'].includes(error.code))repair=true;
           throw error;
         }
       },{signal,onAttempt:(attempt,maxAttempts)=>{job.attempt=attempt;job.maxAttempts=maxAttempts;updateJob(attempt===1?'结合原句与学习档案':'正在重新生成 · 第 '+attempt+' / '+maxAttempts+' 次');},onRetry:({nextAttempt,delay})=>updateJob('本次未完成，'+Math.ceil(delay/1000)+' 秒后重新生成 · 第 '+nextAttempt+' / 3 次')});
-      c.messages.splice(c.messages.indexOf(user)+1,0,{id:uid(),role:'assistant',replyTo:user.id,content:answerPlainText(answer.blocks),blocks:answer.blocks,at:now(),error:'',contextSummary:{related:context.counts.related,extra:context.counts.weakWords,characters:context.counts.related||context.counts.weakWords?context.characters:0}});job.responseReady=true;c.updatedAt=now();p.updatedAt=now();
+      c.messages.splice(c.messages.indexOf(user)+1,0,{id:uid(),role:'assistant',replyTo:user.id,content:answerPlainText(answer.blocks),blocks:answer.blocks,...(answer.board?{board:answer.board}:{}),at:now(),error:'',contextSummary:{related:context.counts.related,extra:context.counts.weakWords,characters:context.counts.related||context.counts.weakWords?context.characters:0}});job.responseReady=true;c.updatedAt=now();p.updatedAt=now();
       if(allowLearning&&!user.learningDone){
         const broad=!c.selection&&/(?:这篇|全文|文章|短文|passage|text).*(?:难词|单词|词汇|语法|结构|解释|grammar|vocab)|(?:难词|词汇|语法).*(?:这篇|文章)/i.test(user.content);
         const evidence=user.content+'\n'+(c.selection||(broad?p.text:''));

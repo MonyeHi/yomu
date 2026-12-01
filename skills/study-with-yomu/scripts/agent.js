@@ -17,7 +17,7 @@ function createAgentDesk(C, schema) {
     if(!r||r.doneAt)throw Error('这项 Agent 待办已结束或不存在。');
     const p=s.settings.prompts;
     const rules={
-      analysis:[p.analysis,schema.ANALYSIS_SCHEMA],chat:[p.chat,p.learning,schema.ANSWER_SCHEMA,schema.LEARNING_SCHEMA],
+      analysis:[p.analysis,schema.ANALYSIS_SCHEMA,C.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'],chat:[p.chat,p.learning,schema.ANSWER_SCHEMA,schema.LEARNING_SCHEMA,...(r.input.selected_sentence?[C.BOARD_RULES+' 板书说明针对本轮问题。']:[])],
       encoding:[p.encoding,schema.ANSWER_SCHEMA],review:[p.outputReview,schema.OUTPUT_REVIEW_SCHEMA],
       task:[s.settings.study.practice,p.outputTask,schema.OUTPUT_TASK_SCHEMA,schema.OUTPUT_VARIANT_RULES],
       queue:[s.settings.study.practice,p.outputTask,schema.OUTPUT_TASK_SCHEMA,'返回 {"tasks":[...]}。每个 slots 编号恰好一题，题上附 slot；无候选时 target_refs=[]。三级提示依次给关键词、结构、留空骨架。'],
@@ -107,7 +107,11 @@ function createAgentDesk(C, schema) {
     } else if(r.type==='chat'){
       const c=p?.chats.find(x=>x.id===m.tid),u=c?.messages.find(x=>x.id===m.mid);if(!u)throw Error('原对话已删除。');
       const a=C.parseChatResponse(data);
-      if(!c.messages.some(x=>x.replyTo===u.id))c.messages.splice(c.messages.indexOf(u)+1,0,{id:r.id,role:'assistant',replyTo:u.id,content:C.answerPlainText(a.blocks),blocks:a.blocks,at});
+      const sid=C.chatSentenceContext(p,c).sentence_id;
+      const sentence=p.sentences.find(x=>x.id===sid);
+      if(sid&&!c.sentenceId)c.sentenceId=sid;
+      const board=sentence&&C.saveBoard(data.board,sentence.text,p.analysis?.sentences.find(x=>x.id===sentence.id)?.tokens);
+      if(!c.messages.some(x=>x.replyTo===u.id))c.messages.splice(c.messages.indexOf(u)+1,0,{id:r.id,role:'assistant',replyTo:u.id,content:C.answerPlainText(a.blocks),blocks:a.blocks,...(board?{board}:{}),at});
       if(m.allow&&s.settings.autoLearn&&!u.learningDone)C.applyLearningUpdates(s,p,a,u.content+'\n'+(c.selection||''),{refs,eventId:r.key,allow:true});
       u.learningDone=true;u.error='';c.updatedAt=p.updatedAt=at;
       if(!s.history.chats.some(x=>x.id===r.key))s.history.chats.push({id:r.key,pid:p.id,at});

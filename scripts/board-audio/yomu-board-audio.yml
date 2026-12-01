@@ -1,0 +1,82 @@
+name: Yomu board audio
+on:
+  push:
+    branches: [main]
+    paths: ['board-audio/requests/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: yomu-board-audio
+  cancel-in-progress: false
+
+jobs:
+  synthesize:
+    # These requests may contain reading material from the private archive.
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: archive-data
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: MonyeHi/yomu
+          ref: main
+          path: yomu-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Find pending boards
+        id: queue
+        run: |
+          count=$(node yomu-source/scripts/board-audio/run.mjs archive-data pending)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Install audio tools
+        if: steps.queue.outputs.count != '0'
+        run: |
+          npm ci --prefix yomu-source/scripts/board-audio --ignore-scripts
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - uses: actions/cache@v4
+        if: steps.queue.outputs.count != '0'
+        with:
+          path: ${{ runner.temp }}/yomu-models/kokoro-en-v0_19
+          key: yomu-kokoro-en-v0_19-linux-v1
+      - name: Prepare Kokoro and VOICEVOX
+        if: steps.queue.outputs.count != '0'
+        run: |
+          mkdir -p "$RUNNER_TEMP/yomu-models"
+          if [ ! -s "$RUNNER_TEMP/yomu-models/kokoro-en-v0_19/model.onnx" ]; then
+            curl --fail --location --retry 3 --output "$RUNNER_TEMP/kokoro.tar.bz2" \
+              'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2'
+            tar -xjf "$RUNNER_TEMP/kokoro.tar.bz2" -C "$RUNNER_TEMP/yomu-models"
+          fi
+          if [ ! -s "$RUNNER_TEMP/yomu-models/kokoro-en-v0_19/lexicon-en-us.txt" ]; then
+            curl --fail --location --retry 3 --output "$RUNNER_TEMP/yomu-models/kokoro-en-v0_19/lexicon-en-us.txt" \
+              'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt'
+          fi
+          docker run -d --name yomu-voicevox -p 127.0.0.1:50021:50021 ghcr.io/voicevox/voicevox_engine:cpu-0.26.2
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail 'http://127.0.0.1:50021/version' >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs --tail 20 yomu-voicevox
+          exit 1
+      - name: Synthesize and align boards
+        id: synthesis
+        if: steps.queue.outputs.count != '0'
+        run: |
+          export YOMU_KOKORO_DIR="$RUNNER_TEMP/yomu-models/kokoro-en-v0_19"
+          node yomu-source/scripts/board-audio/run.mjs archive-data
+      - name: Save finished audio and status
+        if: always() && (steps.synthesis.outcome == 'success' || steps.synthesis.outcome == 'failure')
+        run: |
+          if [ -d archive-data/board-audio/results ]; then
+            bash yomu-source/scripts/board-audio/publish.sh archive-data
+          fi

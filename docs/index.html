@@ -114,6 +114,21 @@ body.reader-page #topbar{display:none}body.reader-page #main{padding-top:calc(va
   .reader-menu-main {gap:3px}
 }
 
+
+.yomu-board{display:grid;gap:12px}
+.board-source{margin:0;font-size:1.25rem;line-height:1.9;overflow-wrap:anywhere}
+.board-word{display:inline;border:0;background:transparent;color:inherit;padding:0;font:inherit;text-decoration:underline;text-decoration-color:#9ebca5;text-underline-offset:.19em;cursor:pointer}
+.board-word-speaking{background:#fae49d;color:#2d362b;border-radius:.2em}
+#board-frame{border:1px solid #dde6dd;border-radius:18px;background:#f7faf6;padding:clamp(12px,4vw,28px);display:grid}
+.board-node{border:1px solid #a5c2b0;border-radius:12px;padding:12px 16px;background:#fff;line-height:1.65;overflow-wrap:anywhere;animation:board-reveal .2s ease-out}
+.board-focus{font-size:1.2rem;color:#295645}
+.board-note{border-color:#b4c9db;color:#304b65}
+.board-connector{text-align:center;color:#5d7c69}
+.board-controls{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#board-audio audio{display:block;width:100%}
+#board-status{text-align:center;margin:0}
+@keyframes board-reveal{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.board-node{animation:none}}
 </style>
 </head>
 <body>
@@ -571,6 +586,94 @@ function markComplete(s, p) {
   p.completedAt = now();
   if (!s.history.passages.some(x => x.id === p.id)) {const at=now();s.history.passages.push({id:p.id,pid:p.id,at});Core.finishReadingEvent(s,p,at);}
 }
+/* Shared by the reader, the agent CLI, and the audio worker. */
+const BOARD_RULES = `同时生成可播放板书，字段 "board":{"steps":[{"focus":"原句中的连续片段","note":"简短的中文板书文字","en":"One short spoken explanation in simple English."}]}。
+每句或回答给 1 到 4 步。每步聚焦一个语法或词义，用不同的步骤讲清关系。focus 必须原样取自原句，找不到合适片段则用空字符串。note 用中文，可保留日语原文。en 只写简单英文旁白，不含日文、罗马音或标记；需要指向日语时说 the highlighted word 等。原句由另一条音轨朗读。`;
+
+function normalizeBoard(raw, sentence = raw?.ja, tokens) {
+  if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > 1000 ||
+      !Array.isArray(raw?.steps) || raw.steps.length < 1 || raw.steps.length > 4) return null;
+  const steps = [];
+  for (const step of raw.steps) {
+    const note = typeof step?.note === 'string' ? step.note.trim() : '';
+    const en = typeof step?.en === 'string' ? step.en.trim() : '';
+    const focus = typeof step?.focus === 'string' ? step.focus : '';
+    if (!note || note.length > 180 || !/^[\x20-\x7E\u2018-\u201D\u2013\u2014\n]+$/.test(en) ||
+        !/[a-z]/i.test(en) || en.length > 320 || (focus && !sentence.includes(focus))) return null;
+    steps.push({focus,note,en});
+  }
+  let cursor = 0;
+  const readingWords = [];
+  let validWords = true;
+  for (const token of tokens ?? (Array.isArray(raw.words) ? raw.words : [])) {
+    if (!tokens && Number.isInteger(token?.start) && token.start >= cursor && !/[\p{L}\p{N}]/u.test(sentence.slice(cursor,token.start))) cursor=token.start;
+    const surface = token?.surface ?? token?.text;
+    if (typeof surface !== 'string' || !surface || !sentence.startsWith(surface,cursor)) { validWords = false; break; }
+    const start = cursor;
+    cursor += surface.length;
+    if (!/[\p{L}\p{N}]/u.test(surface)) continue;
+    let reading = token?.furigana;
+    if (tokens && token?.rubyParts?.length) {
+      let end=0, converted='';
+      for (const part of token.rubyParts) {converted+=surface.slice(end,part.start)+part.reading;end=part.end;}
+      reading=converted+surface.slice(end);
+    }
+    reading ||= (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(surface) ? surface : token?.reading);
+    if (typeof reading !== 'string' || !/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(reading)) { validWords = false; break; }
+    readingWords.push({text:surface,reading:reading.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)),start,end:cursor});
+  }
+  if (!tokens && !/[\p{L}\p{N}]/u.test(sentence.slice(cursor))) cursor=sentence.length;
+  return {
+    version: 1,
+    revision: /^[a-z0-9-]{8,64}$/.test(raw.revision || '') ? raw.revision : '',
+    ja: sentence,
+    steps,
+    words: validWords && cursor === sentence.length ? readingWords : []
+  };
+}
+
+function saveBoard(raw, sentence, tokens) {
+  const board = normalizeBoard(raw,sentence ?? "",tokens);
+  if (board) board.revision = globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  return board;
+}
+
+async function boardAudioKey(board) {
+  const bytes = new TextEncoder().encode(JSON.stringify(normalizeBoard(board)));
+  const digest = await globalThis.crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+function boardRequestFiles(rows) {
+  const live = row => row && Object.values(row.clock).some(v=>v>(row.deleted||''));
+  const materials = new Set([...rows.values()].filter(r=>r.kind==='material'&&live(r)).map(r=>r.id));
+  const threads = new Set([...rows.values()].filter(r=>r.kind==='thread'&&live(r)).map(r=>r.id));
+  return [...rows.values()].flatMap(row=>{
+    if (!live(row) || !['support','message'].includes(row.kind) || !materials.has(row.data.pid)) return [];
+    if (row.kind==='message' && (!threads.has(row.data.tid)||row.data.role!=='assistant')) return [];
+    const board = normalizeBoard(row.kind==='support' ? row.data.support?.board : row.data.board);
+    return board ? [board] : [];
+  });
+}
+
+function drawcastBoard(board) {
+  return {
+    drawcast: 1,
+    steps: board.steps.map(({focus,note,en},i)=>({
+      say: en,
+      do: [
+        ...(i ? [{at:0,remove:['source-'+(i-1),'note-'+(i-1),'link-'+(i-1)]}] : []),
+        {at:0,add:{id:'source-'+i,type:'rectangle',x:100,y:70,width:1080,height:210,label:focus||board.ja,color:'teal'}},
+        {at:0,add:{id:'note-'+i,type:'rectangle',x:100,y:380,width:1080,height:220,label:note,color:'blue'}},
+        {at:0,add:{id:'link-'+i,type:'arrow',from:'source-'+i,to:'note-'+i}}
+      ]
+    }))
+  };
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={BOARD_RULES,normalizeBoard,saveBoard,boardAudioKey,boardRequestFiles,drawcastBoard};
+
+const boardTools = typeof normalizeBoard === 'function' ? {BOARD_RULES,normalizeBoard,saveBoard,boardAudioKey,boardRequestFiles,drawcastBoard} : require('./board.js');
+
 function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false}={}) {
   if (!data || !Array.isArray(data.sentences)) throw new Error('AI 返回的分析格式不完整，请重试。');
   const updates = [];
@@ -602,6 +705,8 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
     restoreSenseAssignments(s,p,update);
     if(requireComplete){const coverage=annotationCoverage(original.text,update);if(!coverage.complete)throw new Error('本句尚有 '+coverage.issues.length+' 处词语缺少完整注释：'+coverage.issues.slice(0,8).map(x=>'「'+str(x.surface,22).trim()+'」'+x.reason).join('、')+'。重复词、已掌握词、助词和数字也须逐次返回，不得省略。');}
     if(requireRuby){const missing=annotationRubyIssues(update);if(missing.length)throw new Error('以下词缺少可定位的汉字注音：'+missing.slice(0,8).join('、')+'。请在 ruby 中按原样汉字提供对应读音；活用词不要省略注音，数字单位也要注音。');}
+    const board=boardTools.saveBoard(raw.board,original.text,tokens);
+    if(board||prior?.board)update.board=board||prior.board;
     updates.push(update);
   }
   if (!p.analysis) p.analysis = {summary:'',sentences:[],completed:false};
@@ -755,12 +860,12 @@ function sanitizeState(raw) {
       for (const a of arr(p.analysis.sentences)) {
         const original = m.sentences.find(x=>x.id===a.id); if (!original) continue;
         try {m.analysis.sentences.push({id:a.id,translation:str(a.translation,2500),tokens:alignTokens(original.text,a.tokens),
-          grammar:arr(a.grammar).slice(0,16).map(normalizeGrammar).filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface)),analyzedAt:str(a.analyzedAt,40)||now()});} catch { /* Keep original even when a stale annotation cannot be aligned. */ }
+          grammar:arr(a.grammar).slice(0,16).map(normalizeGrammar).filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface)),analyzedAt:str(a.analyzedAt,40)||now(),...(boardTools.normalizeBoard(a.board,original.text)?{board:boardTools.normalizeBoard(a.board,original.text)}:{})});} catch { /* Keep original even when a stale annotation cannot be aligned. */ }
       }
       m.analysis.completed = m.sentences.filter(x=>hasLetters(x.text)).every(x=>sentenceSupportComplete(x,m.analysis.sentences.find(a=>a.id===x.id)));
     }
     m.chats=arr(p.chats).slice(0,500).map(c=>({id:str(c.id,150)||uid(),title:str(c.title,150),selection:str(c.selection,2000),sentenceId:str(c.sentenceId,100),target:normalizeChatTarget(c.target),contextEnabled:c.contextEnabled!==false,contextUpdatedAt:str(c.contextUpdatedAt,40),createdAt:str(c.createdAt,40)||now(),updatedAt:str(c.updatedAt,40)||now(),
-      messages:orderChatReplies(arr(c.messages).slice(0,2000).filter(x=>['user','assistant'].includes(x.role)).map(x=>({id:str(x.id,150)||uid(),role:x.role,content:str(x.content,24000),contextEnabled:x.contextEnabled!==false,contextUpdatedAt:str(x.contextUpdatedAt,40),...(x.role==='assistant'?{blocks:normalizeAnswerBlocks(x.blocks),replyTo:str(x.replyTo,150)}:{}),...(x.contextSummary?{contextSummary:{related:num(x.contextSummary.related,200),extra:num(x.contextSummary.extra,200),characters:num(x.contextSummary.characters,30000)}}:{}),at:str(x.at,40)||now(),error:str(x.error,1500),learningDone:!!x.learningDone,learningNotice:str(x.learningNotice,1000)})))}));
+      messages:orderChatReplies(arr(c.messages).slice(0,2000).filter(x=>['user','assistant'].includes(x.role)).map(x=>({id:str(x.id,150)||uid(),role:x.role,content:str(x.content,24000),contextEnabled:x.contextEnabled!==false,contextUpdatedAt:str(x.contextUpdatedAt,40),...(x.role==='assistant'?{blocks:normalizeAnswerBlocks(x.blocks),replyTo:str(x.replyTo,150),...(boardTools.normalizeBoard(x.board)?{board:boardTools.normalizeBoard(x.board)}:{})}:{}),...(x.contextSummary?{contextSummary:{related:num(x.contextSummary.related,200),extra:num(x.contextSummary.extra,200),characters:num(x.contextSummary.characters,30000)}}:{}),at:str(x.at,40)||now(),error:str(x.error,1500),learningDone:!!x.learningDone,learningNotice:str(x.learningNotice,1000)})))}));
     return m;
   }).filter(p=>p.text.trim());
   const h=raw.history||{};
@@ -1641,6 +1746,7 @@ Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,ab
 Object.assign(Core,{CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
+Object.assign(Core,boardTools);
 function createStudyTools(C) {
   const defaults = {
     news: '选一篇近期、可核实、与日常生活相关的新闻。优先选含有近期薄弱义项的材料。难度 N5–N4，正文在 1000 日文字符以内。',
@@ -1805,7 +1911,7 @@ function createAgentDesk(C, schema) {
     if(!r||r.doneAt)throw Error('这项 Agent 待办已结束或不存在。');
     const p=s.settings.prompts;
     const rules={
-      analysis:[p.analysis,schema.ANALYSIS_SCHEMA],chat:[p.chat,p.learning,schema.ANSWER_SCHEMA,schema.LEARNING_SCHEMA],
+      analysis:[p.analysis,schema.ANALYSIS_SCHEMA,C.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'],chat:[p.chat,p.learning,schema.ANSWER_SCHEMA,schema.LEARNING_SCHEMA,...(r.input.selected_sentence?[C.BOARD_RULES+' 板书说明针对本轮问题。']:[])],
       encoding:[p.encoding,schema.ANSWER_SCHEMA],review:[p.outputReview,schema.OUTPUT_REVIEW_SCHEMA],
       task:[s.settings.study.practice,p.outputTask,schema.OUTPUT_TASK_SCHEMA,schema.OUTPUT_VARIANT_RULES],
       queue:[s.settings.study.practice,p.outputTask,schema.OUTPUT_TASK_SCHEMA,'返回 {"tasks":[...]}。每个 slots 编号恰好一题，题上附 slot；无候选时 target_refs=[]。三级提示依次给关键词、结构、留空骨架。'],
@@ -1895,7 +2001,11 @@ function createAgentDesk(C, schema) {
     } else if(r.type==='chat'){
       const c=p?.chats.find(x=>x.id===m.tid),u=c?.messages.find(x=>x.id===m.mid);if(!u)throw Error('原对话已删除。');
       const a=C.parseChatResponse(data);
-      if(!c.messages.some(x=>x.replyTo===u.id))c.messages.splice(c.messages.indexOf(u)+1,0,{id:r.id,role:'assistant',replyTo:u.id,content:C.answerPlainText(a.blocks),blocks:a.blocks,at});
+      const sid=C.chatSentenceContext(p,c).sentence_id;
+      const sentence=p.sentences.find(x=>x.id===sid);
+      if(sid&&!c.sentenceId)c.sentenceId=sid;
+      const board=sentence&&C.saveBoard(data.board,sentence.text,p.analysis?.sentences.find(x=>x.id===sentence.id)?.tokens);
+      if(!c.messages.some(x=>x.replyTo===u.id))c.messages.splice(c.messages.indexOf(u)+1,0,{id:r.id,role:'assistant',replyTo:u.id,content:C.answerPlainText(a.blocks),blocks:a.blocks,...(board?{board}:{}),at});
       if(m.allow&&s.settings.autoLearn&&!u.learningDone)C.applyLearningUpdates(s,p,a,u.content+'\n'+(c.selection||''),{refs,eventId:r.key,allow:true});
       u.learningDone=true;u.error='';c.updatedAt=p.updatedAt=at;
       if(!s.history.chats.some(x=>x.id===r.key))s.history.chats.push({id:r.key,pid:p.id,at});
@@ -2060,7 +2170,7 @@ function renderAnnotatedReader(){
   '<div class="reader-layout"><article class="reading-paper"><div id="reader-content" lang="ja">'+p.sentences.map((sent,i)=>{
     if(!hasLetters(sent.text))return '<div class="passage-line-break" aria-hidden="true">'+esc(sent.text)+'</div>';
     const a=p.analysis?.sentences.find(x=>x.id===sent.id);const read=p.readIds.includes(sent.id);const translated=state.settings.translations||ui.transientTranslations.has(sent.id);
-    return '<section class="sentence-block '+(read?'read':'')+'" id="read-'+esc(sent.id)+'" data-sid="'+esc(sent.id)+'"><div class="sentence-line">'+(a?a.tokens.map((t,j)=>renderedToken(t,j,sent.id)).join(''):unannotatedWordsHTML(sent.text,sent.id))+'</div>'+(a&&translated?'<p class="translation" lang="zh-CN">'+esc(a.translation||'本句尚未生成译文。')+'</p>':'')+(a?.grammar.length?'<div class="grammar-links" lang="zh-CN">'+a.grammar.map((g,j)=>'<button class="grammar-link'+(needsReadingReview(findLearning(state,g))?' needs-review':'')+'" data-action="grammar" data-sid="'+esc(sent.id)+'" data-index="'+j+'">'+esc(g.lemma)+'</button>').join('')+'</div>':'')+'<div class="sentence-bottom" lang="zh-CN"><span class="sentence-number">'+String(++readerNumber).padStart(2,'0')+'</span><div class="sentence-actions">'+(a?'<button data-action="sentence-translation" data-sid="'+esc(sent.id)+'">'+icon('eye')+(translated?'收起译文':'看译文')+'</button>':'')+'<button data-action="speak-sentence" data-sid="'+esc(sent.id)+'">'+icon('volume')+'朗读</button><button data-action="sentence-chat" data-sid="'+esc(sent.id)+'">'+icon('chat')+'问这句</button><button data-action="regenerate-sentence" data-sid="'+esc(sent.id)+'" title="重新生成本句的词语与语法注释" aria-label="重新生成第 '+readerNumber+' 句注释">'+icon('refresh')+'重做注释</button><button class="'+(read?'done':'')+'" data-action="mark-sentence" data-sid="'+esc(sent.id)+'" aria-pressed="'+read+'" title="'+(read?'设为未读':'标记为已读')+'">'+icon(read?'check':'eye')+(read?'已读':'未读')+'</button></div></div></section>';
+    return '<section class="sentence-block '+(read?'read':'')+'" id="read-'+esc(sent.id)+'" data-sid="'+esc(sent.id)+'"><div class="sentence-line">'+(a?a.tokens.map((t,j)=>renderedToken(t,j,sent.id)).join(''):unannotatedWordsHTML(sent.text,sent.id))+'</div>'+(a&&translated?'<p class="translation" lang="zh-CN">'+esc(a.translation||'本句尚未生成译文。')+'</p>':'')+(a?.grammar.length?'<div class="grammar-links" lang="zh-CN">'+a.grammar.map((g,j)=>'<button class="grammar-link'+(needsReadingReview(findLearning(state,g))?' needs-review':'')+'" data-action="grammar" data-sid="'+esc(sent.id)+'" data-index="'+j+'">'+esc(g.lemma)+'</button>').join('')+'</div>':'')+'<div class="sentence-bottom" lang="zh-CN"><span class="sentence-number">'+String(++readerNumber).padStart(2,'0')+'</span><div class="sentence-actions">'+(a?'<button data-action="sentence-translation" data-sid="'+esc(sent.id)+'">'+icon('eye')+(translated?'收起译文':'看译文')+'</button>':'')+'<button data-action="speak-sentence" data-sid="'+esc(sent.id)+'">'+icon('volume')+'朗读</button>'+(a?'<button data-action="open-board" data-sid="'+esc(sent.id)+'">'+icon('panel')+'白板</button>':'')+'<button data-action="sentence-chat" data-sid="'+esc(sent.id)+'">'+icon('chat')+'问这句</button><button data-action="regenerate-sentence" data-sid="'+esc(sent.id)+'" title="重新生成本句的词语与语法注释" aria-label="重新生成第 '+readerNumber+' 句注释">'+icon('refresh')+'重做注释</button><button class="'+(read?'done':'')+'" data-action="mark-sentence" data-sid="'+esc(sent.id)+'" aria-pressed="'+read+'" title="'+(read?'设为未读':'标记为已读')+'">'+icon(read?'check':'eye')+(read?'已读':'未读')+'</button></div></div></section>';
   }).join('')+'</div><p class="reader-note">学习状态由你掌握。“已读”记录阅读进度，不会自动把词汇标成“已掌握”。</p><div class="reader-finish"><button class="button '+(p.completedAt?'secondary':'')+'" data-action="complete" data-id="'+esc(p.id)+'">'+icon(p.completedAt?'check':'book')+(p.completedAt?'已读完 · 导出复习册':'读完这篇短文')+'</button></div><p class="finish-note">'+(p.completedAt?'把原文、讲解和自己的问题，收进一份离线复习册。':'点击后将余下句子标记为已读，累计阅读只计一次。')+'</p></article><aside class="reader-right"><section class="side-card"><h3>'+icon('spark')+' 阅读提示</h3><div class="summary-text">'+esc(p.analysis?.summary||'先读读原文。AI 分析会结合你的学习档案，帮你找到值得留意的内容。')+'</div><div class="review-counters"><span>'+vocab.length+' 个词语</span><span>'+gram.length+' 个语法</span></div><div class="progress-wrap"><div class="progress-rail"><span style="width:'+pr.percent+'%"></span></div><small>'+pr.percent+'%</small></div></section><section class="side-card"><h3>读到这里，有个问题</h3><div class="reader-actions"><button class="button secondary small" data-action="open-chat" data-id="'+esc(p.id)+'">'+icon('chat')+'问问 AI 老师</button><button class="button ghost small" data-action="regenerate-passage" data-id="'+esc(p.id)+'">'+icon('refresh')+(p.analysis?.sentences.length?'重新生成全文注释':'生成全文注释')+'</button></div><p class="tiny-text" style="margin-top:12px">保存的讲解与对话可离线查看；新提问需要联网。</p></section><section class="side-card wide"><h3>这篇的阅读对话 <span class="tiny-text">'+p.chats.length+'</span></h3><div class="chat-threads">'+(p.chats.length?p.chats.slice().reverse().map(c=>'<button class="thread-button" data-action="chat-thread" data-pid="'+esc(p.id)+'" data-id="'+esc(c.id)+'">'+esc(c.title||'阅读提问')+'<small>'+c.messages.filter(m=>m.role==='assistant').length+' 轮讲解 · '+fmtDate(c.updatedAt)+'</small></button>').join(''):'<p>你问过的问题，会和这篇文章一起保存。</p>')+'</div></section></aside></div>';
 }
 function filteredLearning(){return state.learning.filter(x=>(ui.learningKind==='all'||x.kind===ui.learningKind)&&(ui.learningStatus==='all'||x.status===ui.learningStatus)&&(!ui.learningSearch||(x.lemma+' '+x.reading+' '+x.meaning+' '+x.notes+' '+x.pos+' '+x.jlpt+' '+(x.wordGroupLemma||'')).toLowerCase().includes(ui.learningSearch.toLowerCase()))).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}
@@ -2069,6 +2179,7 @@ function renderData(){const t=stats(state);return '<div class="page-heading"><di
 function renderAISettings(){const cfg=state.settings,t=stats(state);return '<div class="page-heading"><div><div class="eyebrow">YOUR AI, YOUR WAY</div><h1>让讲解，更懂你。</h1><p class="subtle">连接 DeepSeek，调整提示词，保留自己的学习方式。</p></div></div><div class="settings-layout"><div><form id="settings-form"><section class="panel"><div class="panel-heading"><h2>DeepSeek 连接</h2><span class="pill '+(sessionKey?'':'neutral')+'">'+(sessionKey?'已填写密钥':'尚未配置')+'</span></div><div class="field"><label for="api-key">API Key</label><div class="key-wrap"><input id="api-key" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="输入你的 DeepSeek API Key" value="'+esc(sessionKey)+'"><button class="icon-button" type="button" data-action="show-key" aria-label="显示或隐藏密钥">'+icon('eye')+'</button></div><p class="field-help">密钥直接用于你与 API 的连接；JSON 备份、复习册及应用副本均不包含密钥。</p></div><label class="checkbox-row"><input name="rememberKey" type="checkbox"'+(cfg.rememberKey?' checked':'')+'><span>在这台设备上记住密钥<small class="field-help" style="display:block">仅存于当前浏览器本地；不勾选则关闭页面后需要重新输入。</small></span></label><div class="field-row"><div class="field"><label for="api-base">API 地址</label><input id="api-base" name="apiBase" type="url" required value="'+esc(cfg.apiBase)+'"><p class="field-help">密钥会发送到这个地址。</p></div><div class="field"><label for="api-model">模型名称</label><input id="api-model" name="model" required list="models" value="'+esc(cfg.model)+'"><datalist id="models"><option value="deepseek-flash"><option value="deepseek-v4-pro"><option value="deepseek-chat"></datalist><p class="field-help">可手动填写账号支持的模型名称。</p></div></div><label class="checkbox-row"><input name="autoLearn" type="checkbox"'+(cfg.autoLearn?' checked':'')+'><span>生成回答时更新相关学习档案<small class="field-help" style="display:block">回答与学习更新在同一次请求完成。选词提问会直接记录学习需求；你确认的状态优先。</small></span></label><div class="settings-save"><button class="button secondary small" type="button" data-action="test-api">'+icon('link')+'保存并测试连接</button><span class="tiny-text">测试会发送一条很短的请求</span></div><div id="connection-result" class="field-help">'+esc(ui.lastError)+'</div></section><section class="panel"><div class="panel-heading"><h2>内置提示词</h2><button class="button ghost small" type="button" data-action="reset-prompts">恢复默认</button></div><p class="field-help" style="margin-bottom:18px">每项负责一个环节。阅读偏好和限量学习数据会自动附加。应用固定要求 JSON 内容块并以适合手机的段落显示。</p>'+[['analysis','阅读分析','读音、辞书形、译文和语法提示'],['chat','选词与阅读对话','解释选中内容，回答阅读中的问题'],['learning','学习档案更新','何时记录学习需求与独立义项'],['encoding','记忆编码','按密码本构造音序与词义场景'],['outputTask','输出任务出题','按已有义项生成短任务及三级提示'],['outputReview','输出任务检查','承认自然表达、逐目标核对并给出反馈']].map(([key,title,help])=>'<details class="prompt-details"><summary>'+title+'</summary><div class="field"><label class="tiny-text" for="prompt-'+key+'">'+help+'</label><textarea id="prompt-'+key+'" name="prompt_'+key+'" maxlength="15000">'+esc(cfg.prompts[key])+'</textarea></div></details>').join('')+'<div class="settings-save"><span class="tiny-text">原文与学习状态由应用保留，AI 只生成解释。</span><button class="button" type="submit">'+icon('check')+'保存 AI 设置</button></div></section></form><section class="panel"><h2>备份与离线文件</h2><p class="field-help">JSON 备份可恢复文章、对话、学习档案、输出任务与每次答案、进度、闪卡安排、义项合并记录、上下文开关、提示词和密码本。导入时按记录合并，重复记录不会重复累计。</p><div class="storage-actions" style="margin-top:17px"><button class="button secondary small" data-action="backup">'+icon('download')+'导出完整备份</button><button class="button secondary small" data-action="import">'+icon('upload')+'导入备份</button><button class="button secondary small" data-action="export-app">'+icon('book')+'导出含进度的应用副本</button></div><p class="field-help">应用副本仍可继续使用；单篇“复习册”则是排版固定、只读的离线电子书。</p></section><section class="panel danger-panel"><h2>清理阅读资料</h2><p class="field-help">移除全部文章及其 AI 对话。你的学习条目、笔记、阅读偏好、累计足迹和 AI 设置都会保留。词汇档案中的例句也会保留。</p><button class="button danger-ghost small" style="margin-top:13px" data-action="clear-materials">'+icon('trash')+'清空书架，保留学习档案</button></section></div><aside class="settings-aside"><section class="side-card"><h3>如何开始</h3><ol class="guide-list"><li>保存 HTML 到手机，从文件管理器用 Chrome 打开。</li><li>填写 API Key 并测试连接。</li><li>粘贴短文，保存并生成讲解。</li><li>阅读中点击词语，或选中一句话提问。</li><li>读完后导出复习册，再按需清理书架。</li></ol><button class="button ghost small" data-action="restore-demo">'+icon('book')+'添加内置示例</button></section><section class="side-card"><h3>本地保存状态</h3><p>'+esc(db.status)+'</p><div class="storage-detail"><div><span>书架文章</span><span>'+state.materials.length+' 篇</span></div><div><span>学习条目</span><span>'+state.learning.length+' 项</span></div><div><span>AI 请求</span><span>'+state.history.api.length+' 次</span></div><div><span>输入 / 输出 tokens</span><span>'+fmt(t.input)+' / '+fmt(t.output)+'</span></div></div><div class="offline-hint">'+icon('shield')+'本地文件改名、移动或浏览器清理数据后，可能需要导入备份。建议定期导出。</div></section><section class="side-card"><h3>离线时可以做什么</h3><p>阅读已保存原文、查看注释与对话、编辑学习档案、离线复习闪卡、记录已读进度、导出复习册和备份。<br><br>新生成讲解与提问需要联网。</p></section></aside></div>';}
 
 function showModal(title,content,footer='',opts={}){
+  disposeBoardPlayer();
   if(!ui.modal)lastFocus=document.activeElement;
   if(ui.modal?.type==='chat'&&!opts.chat)rememberChatPosition();
   ui.modal={type:opts.type||'generic',...opts};
@@ -2077,7 +2188,7 @@ function showModal(title,content,footer='',opts={}){
   $('#modal-host').innerHTML='<div class="modal-backdrop"><section class="modal '+(opts.large?'large ':'')+(opts.chat?'chat-modal':'')+'" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><header class="modal-header">'+header+'<\/header><div class="modal-content '+(opts.chat?'chat-layout'+(ui.historyOpen?' show-history':''):'')+'">'+content+'</div>'+footer+'</section></div>';
   $('.modal').focus({preventScroll:true});
 }
-function closeModal(){if(ui.modal?.type==='chat')rememberChatPosition();saveChatDraft();ui.pendingSenseAssignment=null;ui.modal=null;$('#modal-host').innerHTML='';document.body.style.overflow='';ui.selection=null;$('#selection-bar').hidden=true;lastFocus?.focus?.({preventScroll:true});}
+function closeModal(){disposeBoardPlayer();if(ui.modal?.type==='chat')rememberChatPosition();saveChatDraft();ui.pendingSenseAssignment=null;ui.modal=null;$('#modal-host').innerHTML='';document.body.style.overflow='';ui.selection=null;$('#selection-bar').hidden=true;lastFocus?.focus?.({preventScroll:true});}
 function modalFooter(buttons){return '<footer class="modal-footer">'+buttons+'</footer>';}
 function confirmDialog(title,message,label,fn){ui.confirm=fn;showModal(title,message,modalFooter('<button class="button secondary" data-action="close-modal">取消</button><button class="button danger" data-action="confirm">'+label+'</button>'),{type:'confirm'});}
 function isWorking(){if(!job)return false;toast('请先等待或取消当前 AI 任务。');return true;}
@@ -2219,7 +2330,7 @@ function chatHistoryListHTML(){
   return draft+(list.length?list.map(({pid,materialTitle,thread:c})=>'<div class="history-thread-wrap"><button class="history-thread '+(ui.chat?.thread.id===c.id?'active':'')+'" data-action="chat-thread" data-pid="'+esc(pid)+'" data-id="'+esc(c.id)+'"><span>'+esc(c.title||'阅读提问')+'</span><small>'+esc(materialTitle)+'</small><p>'+esc(c.messages.at(-1)?.content.slice(0,65)||'还没有消息')+'</p><time>'+fmtDate(c.updatedAt)+' · '+c.messages.filter(m=>m.role==='assistant').length+' 轮讲解</time></button>'+contextButtonHTML('chat-context',c.contextEnabled!==false,'data-id="'+esc(c.id)+'" data-pid="'+esc(pid)+'"')+'</div>').join(''):'<div class="history-empty">'+icon('chat')+'<p>'+(ui.historySearch?'没有找到相关对话':'这里会保存你的阅读对话')+'</p><small>从原文选一句话提问，或新建对话。</small></div>');
 }
 function historySidebarHTML(){return '<aside class="chat-history-pane" aria-label="历史对话"><div class="history-title"><h3>我的对话</h3><button class="icon-button" data-action="new-chat" aria-label="新建阅读对话">'+icon('plus')+'</button></div><div class="history-search">'+icon('search')+'<input id="chat-search" type="search" aria-label="搜索阅读对话" placeholder="搜索对话或短文…" value="'+esc(ui.historySearch)+'"></div><div class="history-scope"><button data-action="history-scope" data-value="all" class="'+(ui.historyScope==='all'?'active':'')+'">全部短文</button><button data-action="history-scope" data-value="current" class="'+(ui.historyScope==='current'?'active':'')+'"'+(!(ui.historyPid||ui.chat?.pid||ui.readerId)?' disabled':'')+'>当前短文</button></div><div id="chat-history-list">'+chatHistoryListHTML()+'</div><div class="history-foot">对话随原文保存，可随时继续。</div></aside>';}
-function chatMessageHTML(m){return '<article class="chat-message '+m.role+'" data-chat-message="'+esc(m.id)+'" tabindex="-1"><div class="chat-role">'+icon(m.role==='user'?'seed':'spark')+(m.role==='user'?'你':'Yomu 老师')+contextButtonHTML('message-context',m.contextEnabled!==false,'data-id="'+esc(m.id)+'"','此消息')+'</div><div class="chat-body'+(m.role==='assistant'?' structured-answer':'')+'">'+(m.role==='assistant'?renderAnswerBlocks(m.blocks?.length?m.blocks:legacyAnswerBlocks(m.content)):esc(m.content))+'</div>'+(m.contextSummary?'<p class="context-used">本轮学习档案：匹配 '+m.contextSummary.related+' 项'+(m.contextSummary.extra?' · 额外复现 '+m.contextSummary.extra+' 项':' · 无额外复现词')+' · '+m.contextSummary.characters+' 字符</p>':'')+(m.learningNotice?'<p class="learning-notice">'+esc(m.learningNotice)+'</p>':'')+(m.error?'<p class="error-message">'+esc(m.error)+'</p><button class="button secondary small" data-action="retry-chat" data-message="'+esc(m.id)+'">重试这次提问</button>':'')+'</article>';}
+function chatMessageHTML(m){return '<article class="chat-message '+m.role+'" data-chat-message="'+esc(m.id)+'" tabindex="-1"><div class="chat-role">'+icon(m.role==='user'?'seed':'spark')+(m.role==='user'?'你':'Yomu 老师')+contextButtonHTML('message-context',m.contextEnabled!==false,'data-id="'+esc(m.id)+'"','此消息')+'</div><div class="chat-body'+(m.role==='assistant'?' structured-answer':'')+'">'+(m.role==='assistant'?renderAnswerBlocks(m.blocks?.length?m.blocks:legacyAnswerBlocks(m.content)):esc(m.content))+'</div>'+(m.role==='assistant'&&(m.board||ui.chat?.thread.sentenceId)?'<button class="button ghost small" data-action="chat-board" data-id="'+esc(m.id)+'">'+icon('panel')+'白板</button>':'')+(m.contextSummary?'<p class="context-used">本轮学习档案：匹配 '+m.contextSummary.related+' 项'+(m.contextSummary.extra?' · 额外复现 '+m.contextSummary.extra+' 项':' · 无额外复现词')+' · '+m.contextSummary.characters+' 字符</p>':'')+(m.learningNotice?'<p class="learning-notice">'+esc(m.learningNotice)+'</p>':'')+(m.error?'<p class="error-message">'+esc(m.error)+'</p><button class="button secondary small" data-action="retry-chat" data-message="'+esc(m.id)+'">重试这次提问</button>':'')+'</article>';}
 function chatTranscriptHTML(c){return c.messages.length?c.messages.map(chatMessageHTML).join(''):'<div class="chat-empty"><span class="chat-welcome-icon">'+icon('spark')+'</span><h3>这一处，我们慢慢读。</h3><p>从词语、结构或语感开始，<br>把问题问成自己的理解。</p><div class="chat-suggestions">'+['解释这里的句子结构','这里有哪些值得学的语法？','请用更简单的日语改写'].map(t=>'<button data-action="chat-suggestion" data-text="'+esc(t)+'">'+t+icon('arrow')+'</button>').join('')+'</div></div>';}
 function chatMessagesHTML(c){
   return '<div class="chat-context-policy"><span>'+(c.contextEnabled===false?'本对话历史已停用；继续提问仍发送当前问题与原文。':'关闭一条提问时，其后的回答也不作为历史发送。')+'</span>'+contextButtonHTML('chat-context',c.contextEnabled!==false,'data-id="'+esc(c.id)+'" data-pid="'+esc(ui.chat?.pid)+'"','对话历史')+'</div>'+chatSourceHTML(c)+'<div id="chat-transcript">'+chatTranscriptHTML(c)+'</div><div id="chat-status">'+chatThinkingHTML(c)+'</div>';
@@ -2441,7 +2552,7 @@ async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
     for(let i=0;i<groups.length;i++){
       const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
         onProgress:({attempt,pending,context})=>updateJob('第 '+(i+1)+' / '+groups.length+' 批 · '+pending.length+' 句 · '+(attempt===1?'分析中':'仅重试未完成句子 '+attempt+' / 3')+' · 学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' + 复现 '+context.counts.weakWords+' 项':'')),
-        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
+        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA+'\n'+Core.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
       failures.push(...result.errors);
     }
     if(failures.length){p.analysisError='有 '+failures.length+' 句尝试 3 次后仍未完成；原文和已保存注释保留。'+failures.slice(0,3).map(x=>'［'+x.id+'］'+x.message).join(' ');await persist();throw new Error(p.analysisError);}
@@ -2463,6 +2574,7 @@ async function sendChat(question,retryId=null){
       const eventId=c.id+'|'+user.id,allowLearning=job.config.autoLearn&&isLearningQuestion(user.content),targets=questionTargets(state,p,c,user.content);
       if(allowLearning){for(const raw of targets)recordQuestionItem(state,p,raw,eventId,'直接询问「'+raw.lemma+'」'+(raw.sense?'（'+raw.sense+'）':'')+'：'+user.content);user.learningNotice=learningNoticeForEvent(eventId);await persist();refreshChat(user.id);}
       const scope=chatLearningScope(p,c,user.content);
+      if(scope.context.sentence_id&&!c.sentenceId)c.sentenceId=scope.context.sentence_id;
       const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean)});
       updateJob('结合原句 · 匹配学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' · 额外复现 '+context.counts.weakWords+' 项':''));
       const prior=boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),job.config.context);
@@ -2471,7 +2583,7 @@ async function sendChat(question,retryId=null){
       let requestTarget=aiTarget(state,c.target);if(requestTarget){const record=findLearning(state,c.target?.learningId||c.target||'');const ref=Object.keys(context.refs).find(key=>context.refs[key]===record?.id);delete requestTarget.learningId;if(ref)requestTarget.learning_ref=ref;if(scope.context.selected_sentence){delete requestTarget.example;delete requestTarget.translation;}requestTarget=Object.fromEntries(Object.entries(requestTarget).filter(([,value])=>value!==''&&value!==null&&value!==undefined));}
       const payload={reading_profile:state.profile,...(scope.full?{passage:p.text,analysis_summary:str(p.analysis?.summary,800)}:{}),selected_text:c.selection,target:requestTarget,...scope.context,learning_context:context.counts.related||context.counts.weakWords?context.data:undefined};
       const depth=typeof decisionExplanationDepth==='function'?await decisionExplanationDepth(payload,user.content,signal):null;
-      const instructions=system+'\n结合 selected_sentence 解释本句的用法。history 是之前的问答，仅供理解追问；只回答 question，只依据本轮提问更新档案。'+(typeof decisionDepthInstruction==='function'?decisionDepthInstruction(depth):'');
+      const instructions=system+'\n结合 selected_sentence 解释本句的用法。history 是之前的问答，仅供理解追问；只回答 question，只依据本轮提问更新档案。'+(typeof decisionDepthInstruction==='function'?decisionDepthInstruction(depth):'')+(scope.context.selected_sentence?'\n'+Core.BOARD_RULES+' 板书说明针对本轮问题。':'');
       const input={role:'user',content:'请回答 JSON 数据中的 question。\n'+JSON.stringify({...payload,...(prior.length?{history:prior}:{}),question:user.content})};
       let repair=false;
       const answer=await withRetry(async attempt=>{
@@ -2479,13 +2591,13 @@ async function sendChat(question,retryId=null){
         const hint=repair?'\n上次没有收到完整答案。直接从 { 开始写一个完整的 JSON 对象，只需一条能回答当前问题的简短 paragraph；如需例句，可再加一个 example。不要照抄历史。':'';
         try{
           const data=await callAI([{role:'system',content:instructions+hint},input],{json:true,enforceJSON:!repair,maxTokens:5000,signal});
-          return parseChatResponse(data);
+          return {...parseChatResponse(data),board:Core.saveBoard(data.board,scope.context.selected_sentence,p.analysis?.sentences.find(x=>x.id===scope.context.sentence_id)?.tokens)};
         }catch(error){
           if(['empty-content','invalid-json','invalid-answer','truncated-content'].includes(error.code))repair=true;
           throw error;
         }
       },{signal,onAttempt:(attempt,maxAttempts)=>{job.attempt=attempt;job.maxAttempts=maxAttempts;updateJob(attempt===1?'结合原句与学习档案':'正在重新生成 · 第 '+attempt+' / '+maxAttempts+' 次');},onRetry:({nextAttempt,delay})=>updateJob('本次未完成，'+Math.ceil(delay/1000)+' 秒后重新生成 · 第 '+nextAttempt+' / 3 次')});
-      c.messages.splice(c.messages.indexOf(user)+1,0,{id:uid(),role:'assistant',replyTo:user.id,content:answerPlainText(answer.blocks),blocks:answer.blocks,at:now(),error:'',contextSummary:{related:context.counts.related,extra:context.counts.weakWords,characters:context.counts.related||context.counts.weakWords?context.characters:0}});job.responseReady=true;c.updatedAt=now();p.updatedAt=now();
+      c.messages.splice(c.messages.indexOf(user)+1,0,{id:uid(),role:'assistant',replyTo:user.id,content:answerPlainText(answer.blocks),blocks:answer.blocks,...(answer.board?{board:answer.board}:{}),at:now(),error:'',contextSummary:{related:context.counts.related,extra:context.counts.weakWords,characters:context.counts.related||context.counts.weakWords?context.characters:0}});job.responseReady=true;c.updatedAt=now();p.updatedAt=now();
       if(allowLearning&&!user.learningDone){
         const broad=!c.selection&&/(?:这篇|全文|文章|短文|passage|text).*(?:难词|单词|词汇|语法|结构|解释|grammar|vocab)|(?:难词|词汇|语法).*(?:这篇|文章)/i.test(user.content);
         const evidence=user.content+'\n'+(c.selection||(broad?p.text:''));
@@ -3096,6 +3208,8 @@ function createYomuGitHub(A,fetcher=fetch) {
   const indexPath='archive/v1/index.json';
   const validPart=p=>/^archive\/v1\/([A-Za-z-]+)\/[a-f0-9]\.jsonl$/.test(p)&&A.kinds.has(p.split('/')[2]);
   const bytes=new TextEncoder(),decoder=new TextDecoder();
+  const boardTools=typeof boardRequestFiles==='function'?{boardRequestFiles,boardAudioKey}:require('./board.js');
+  const isBoardRequest=p=>/^board-audio\/requests\/[a-f0-9]{64}\.json$/.test(p);
   async function blobId(text){const body=bytes.encode(text),header=bytes.encode('blob '+body.length+'\0'),raw=new Uint8Array(header.length+body.length);raw.set(header);raw.set(body,header.length);return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-1',raw)),x=>x.toString(16).padStart(2,'0')).join('');}
   const decode=s=>decoder.decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
   async function connect(token,name='yomu-data'){
@@ -3117,7 +3231,7 @@ function createYomuGitHub(A,fetcher=fetch) {
       }
       const commit=await api(repoPath+'/git/commits/'+ref.object.sha), listing=await api(repoPath+'/git/trees/'+commit.tree.sha+'?recursive=1');
       if(listing.truncated)throw Error('仓库目录过大，请使用专用的学习档案仓库。');
-      const files=Object.fromEntries(listing.tree.filter(x=>x.type==='blob'&&(validPart(x.path)||x.path===indexPath)).map(x=>[x.path,x.sha]));
+      const files=Object.fromEntries(listing.tree.filter(x=>x.type==='blob'&&(validPart(x.path)||isBoardRequest(x.path)||x.path===indexPath)).map(x=>[x.path,x.sha]));
       return {head:ref.object.sha,base:commit.tree.sha,files};
     }
     async function readBlob(sha){const b=await api(repoPath+'/git/blobs/'+sha);if(b.encoding!=='base64')throw Error('无法读取学习档案编码。');return decode(b.content);}
@@ -3146,6 +3260,11 @@ function createYomuGitHub(A,fetcher=fetch) {
         }
         known=remote.files;
         const files=A.shards(map);files.set(indexPath,JSON.stringify(indexFor(map,account),null,2)+'\n');
+        const queued=await Promise.all(boardTools.boardRequestFiles(map).map(async(board)=>[await boardTools.boardAudioKey(board),board]));
+        for(const [key,board] of queued){
+          const path='board-audio/requests/'+key+'.json';
+          if(!known[path])files.set(path,JSON.stringify(board)+'\n');
+        }
         const entries=[];const hashes={...known};
         for(const [path,content] of files){const sha=await blobId(content);hashes[path]=sha;if(known[path]!==sha)entries.push({path,mode:'100644',type:'blob',content});}
         if(!entries.length)return {map,hashes,head:remote.head};
@@ -3156,7 +3275,15 @@ function createYomuGitHub(A,fetcher=fetch) {
         catch(e){if(![409,422].includes(e.status)||cycle===3)throw e;}
       }
     }
-    return {account,login:user.login,name,branch:repo.default_branch,peek,sync};
+    async function boardFile(key,ext){
+      if(!/^[a-f0-9]{64}$/.test(key)||!['json','mp3'].includes(ext))throw Error('无效的板书音频地址。');
+      try{
+        const data=await api(repoPath+'/contents/board-audio/results/'+key+'.'+ext+'?ref='+encodeURIComponent(repo.default_branch));
+        if(data.encoding!=='base64'||typeof data.content!=='string')throw Error('无法读取板书音频。');
+        return ext==='json'?JSON.parse(decode(data.content)):new Blob([Uint8Array.from(atob(data.content.replace(/\s/g,'')),c=>c.charCodeAt(0))],{type:'audio/mpeg'});
+      }catch(error){if(error.status===404)return null;throw error;}
+    }
+    return {account,login:user.login,name,branch:repo.default_branch,peek,sync,boardFile};
   }
   return {connect,blobId};
 }
@@ -3474,6 +3601,178 @@ setInterval(()=>{
 window.addEventListener('online',()=>{if(exchange.client)planSync(250);else void restoreGithubConnection();});
 window.addEventListener('focus',()=>planSync(1000));
 
+let boardPlayer = null;
+
+function disposeBoardPlayer() {
+  if (!boardPlayer) return;
+  clearTimeout(boardPlayer.timer);
+  boardPlayer.audio?.pause();
+  if (boardPlayer.url) URL.revokeObjectURL(boardPlayer.url);
+  boardPlayer = null;
+}
+
+async function cachedBoardAudio(key, update) {
+  let cache;
+  try {
+    cache = await new Promise((resolve,reject)=>{
+      const req = indexedDB.open('yomu-board-audio',1);
+      req.onupgradeneeded = ()=>req.result.createObjectStore('audio');
+      req.onsuccess = ()=>resolve(req.result);
+      req.onerror = ()=>reject(req.error);
+      req.onblocked = ()=>reject(Error('缓存暂不可用'));
+    });
+    return await new Promise((resolve,reject)=>{
+      const tx=cache.transaction('audio',update?'readwrite':'readonly'), store=tx.objectStore('audio');
+      const req=update?store.put(update,key):store.get(key);
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onerror=tx.onabort=()=>reject(tx.error);
+    });
+  } catch {return null;}
+  finally {cache?.close();}
+}
+
+function boardSentence(p,sid,term=-1) {
+  const sentence=p.sentences.find(s=>s.id===sid);
+  const tokens=p.analysis?.sentences.find(a=>a.id===sid)?.tokens;
+  if(!tokens?.length)return esc(sentence.text);
+  let start=0;
+  return tokens.map((token,index)=>{
+    const hit=term===start;
+    start+=token.surface.length;
+    return token.gap?esc(token.surface):'<button class="board-word'+(hit?' board-word-speaking':'')+'" data-action="board-word" data-index="'+index+'">'+esc(token.surface)+'</button>';
+  }).join('');
+}
+
+function renderBoardFrame(player,time) {
+  if(boardPlayer!==player)return;
+  if(Number.isFinite(time)&&player.track){
+    let index=player.track.steps.findLastIndex(step=>step.start<=time+0.001);
+    player.step=Math.max(0,index);
+  }
+  const frame=player.board.steps[player.step],timing=player.track?.steps[player.step];
+  const active=Number.isFinite(time)?timing?.words?.find(word=>time>=word.start&&time<word.end)?.offset:undefined;
+  if(player.lastStep!==player.step){
+    player.lastStep=player.step;
+    const card=$('#board-frame');
+    card.innerHTML='<div class="board-node board-focus" lang="ja">'+esc(frame.focus||player.board.ja)+'</div><div class="board-connector" aria-hidden="true">↓</div><div class="board-node board-note">'+esc(frame.note)+'</div>';
+  }
+  if(player.lastWord!==active||!$('#board-source').hasChildNodes()){
+    player.lastWord=active;
+    $('#board-source').innerHTML=boardSentence(player.material,player.sid,active);
+  }
+  $('#board-position').textContent=(player.step+1)+' / '+player.board.steps.length;
+  $('#board-prev').disabled=player.step===0;
+  $('#board-next').disabled=player.step===player.board.steps.length-1;
+}
+
+function attachBoardAudio(player,record,cached=true) {
+  if(boardPlayer!==player||player.audio||record?.track?.version!==1||record.track.key!==player.key||
+     !(record.blob instanceof Blob)||!record.blob.size||record.track.steps?.length!==player.board.steps.length||
+     !record.track.steps.every((row,i,rows)=>Number.isFinite(row.start)&&row.start>=0&&(!i||rows[i-1].start<row.start)))return false;
+  player.track=record.track;
+  player.url=URL.createObjectURL(record.blob);
+  const audio=document.createElement('audio');
+  player.audio=audio;audio.controls=true;audio.preload='metadata';audio.src=player.url;
+  for(const event of ['timeupdate','seeking','seeked','ended'])audio.addEventListener(event,()=>renderBoardFrame(player,audio.currentTime));
+  audio.addEventListener('loadedmetadata',()=>{if(boardPlayer===player&&player.step)audio.currentTime=player.track.steps[player.step].start;});
+  $('#board-audio').replaceChildren(audio);$('#board-status').textContent=(cached?'已缓存':'已下载')+' · 英语讲解 / 日语朗读（VOICEVOX: 四国めたん）';
+  $('#board-sync').hidden=true;
+  return true;
+}
+
+async function loadBoardAudio(player) {
+  if(boardPlayer!==player||player.loading||player.audio)return;
+  clearTimeout(player.timer);player.loading=true;
+  try{
+    const key=player.key||=await Core.boardAudioKey(player.board);
+    if(boardPlayer!==player)return;
+    const client=exchange.client,owner=client?.account||exchange.owner||'';
+    const cacheKey=[owner,client?.name||exchange.name,key].join('/');
+    const local=await cachedBoardAudio(cacheKey);
+    if(boardPlayer!==player)return;
+    if(local&&attachBoardAudio(player,local))return;
+    if(!client){$('#board-status').textContent='连接私有学习档案后可获取配音。';return;}
+    const track=await client.boardFile(key,'json');
+    if(boardPlayer!==player||client!==exchange.client)return;
+    if(track?.status==='failed'){
+      $('#board-status').textContent='配音未完成，可重新提交。';
+      $('#board-retry').hidden=false;
+      return;
+    }
+    const blob=track?.status==='ready'?await client.boardFile(key,'mp3'):null;
+    if(boardPlayer!==player||client!==exchange.client)return;
+    if(blob){
+      const record={track,blob};
+      const saved=await cachedBoardAudio(cacheKey,record);
+      if(attachBoardAudio(player,record,!!saved))return;
+    }
+    $('#board-status').textContent='等待云端配音，可先翻看板书。';
+    player.timer=setTimeout(()=>loadBoardAudio(player),20000);
+  }catch{
+    if(boardPlayer===player)$('#board-status').textContent='暂时无法获取配音，可刷新重试。';
+  }finally{player.loading=false;}
+}
+
+function showSentenceBoard(material,sid,message=null) {
+  const support=material.analysis?.sentences.find(a=>a.id===sid);
+  const board=message?message.board:support?.board;
+  showModal('互动白板','<div class="yomu-board"><p id="board-source" class="board-source" lang="ja"></p>'+
+    (board?'<div id="board-frame" aria-live="polite"></div><div class="board-controls"><button class="button secondary small" id="board-prev" data-action="board-step" data-value="-1">上一步</button><span id="board-position"></span><button class="button secondary small" id="board-next" data-action="board-step" data-value="1">下一步</button></div><div id="board-audio"></div><p class="field-help" id="board-status" role="status">正在检查配音…</p><div class="board-controls"><button id="board-sync" class="button ghost small" data-action="board-sync">刷新配音</button><button id="board-retry" class="button ghost small" data-action="board-retry" hidden>重新提交配音</button><button class="button ghost small" data-action="board-ask">问这一步</button></div>':'<p id="board-status" class="field-help">这句还没有板书。</p><button class="button secondary small" data-action="board-generate">生成板书</button>')+
+    '</div>', '', {type:'board',large:true});
+  boardPlayer={material,sid,message,support,board,step:0};
+  if(board){renderBoardFrame(boardPlayer);void loadBoardAudio(boardPlayer);}
+  else $('#board-source').innerHTML=boardSentence(material,sid);
+}
+
+async function boardAction(action,el) {
+  if(action==='open-board'){
+    const p=getMaterial();if(p)showSentenceBoard(p,el.dataset.sid);
+    return true;
+  }
+  if(action==='chat-board'){
+    const p=getMaterial(ui.chat?.pid),thread=ui.chat?.thread,m=thread?.messages.find(x=>x.id===el.dataset.id);
+    if(p&&m&&p.sentences.some(s=>s.id===thread.sentenceId))showSentenceBoard(p,thread.sentenceId,m);
+    return true;
+  }
+  const player=boardPlayer;if(!player||!action.startsWith('board-'))return false;
+  const {material,sid,support,message}=player;
+  if(action==='board-step'){
+    player.step=Math.max(0,Math.min(player.board.steps.length-1,player.step+Number(el.dataset.value)));
+    if(player.audio&&player.audio.readyState)player.audio.currentTime=player.track.steps[player.step].start;
+    renderBoardFrame(player);
+  }else if(action==='board-sync'){
+    if(exchange.client)await syncNow(true);
+    await loadBoardAudio(player);
+  }else if(action==='board-retry'){
+    const board=Core.saveBoard(player.board,player.board.ja);
+    (message||support).board=board;
+    await persist();showSentenceBoard(material,sid,message);
+  }else if(action==='board-generate'){
+    if(isWorking()||!sessionKey){if(!sessionKey)toast('请先在 AI 工作台配置 DeepSeek。',true);return true;}
+    el.disabled=true;
+    $('#board-status').textContent='正在生成板书…';
+    const sentence=material.sentences.find(s=>s.id===sid);
+    await runTask('正在生成板书',async signal=>{
+      const data=await withRetry(async()=>{
+        const payload=await callAI([{role:'system',content:Core.BOARD_RULES+' 只返回 {"board":{...}}。'},{role:'user',content:JSON.stringify({sentence:sentence.text,translation:support?.translation,grammar:support?.grammar,answer:message?.content})}],{json:true,maxTokens:1800,signal});
+        const result=Core.saveBoard(payload.board,sentence.text,support?.tokens);
+        if(!result)throw Error('AI 没有返回完整板书。');
+        return result;
+      },{signal});
+      (message||support).board=data;
+      await persist();
+      if(boardPlayer===player)showSentenceBoard(material,sid,message);
+    });
+    if(boardPlayer===player){el.disabled=false;$('#board-status').textContent=ui.lastError||'可以重新尝试生成板书。';}
+  }else if(action==='board-word'||action==='board-ask'){
+    const token=support?.tokens[Number(el.dataset.index)];
+    const selection=token?.surface||player.board?.steps[player.step]?.focus||'';
+    const target=token?tokenItem(token,{text:player.board?.ja||material.sentences.find(s=>s.id===sid)?.text}):null;
+    openChat(material,selection,sid,null,target);
+  }else return false;
+  return true;
+}
+
 function readSettingsForm(){
   const form=$('#settings-form');if(!form)return false;const f=new FormData(form),base=String(f.get('apiBase')||'').trim(),model=String(f.get('model')||'').trim();
   try{endpoint(base);}catch(error){toast(error.message,true);return false;}
@@ -3486,6 +3785,7 @@ function readSettingsForm(){
   persist();return true;
 }
 async function handleAction(action,el){
+  if(await boardAction(action,el))return;
   if(await exchangeAction(action,el))return;
   if(await handleDecisionAction(action,el))return;
   if(await handleV15Action(action,el))return;

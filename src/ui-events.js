@@ -10,6 +10,7 @@ function readSettingsForm(){
   persist();return true;
 }
 async function handleAction(action,el){
+  if(await boardAction(action,el))return;
   if(await exchangeAction(action,el))return;
   if(await handleDecisionAction(action,el))return;
   if(await handleV15Action(action,el))return;

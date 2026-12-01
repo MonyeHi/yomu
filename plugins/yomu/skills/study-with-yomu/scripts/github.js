@@ -2,6 +2,8 @@ function createYomuGitHub(A,fetcher=fetch) {
   const indexPath='archive/v1/index.json';
   const validPart=p=>/^archive\/v1\/([A-Za-z-]+)\/[a-f0-9]\.jsonl$/.test(p)&&A.kinds.has(p.split('/')[2]);
   const bytes=new TextEncoder(),decoder=new TextDecoder();
+  const boardTools=typeof boardRequestFiles==='function'?{boardRequestFiles,boardAudioKey}:require('./board.js');
+  const isBoardRequest=p=>/^board-audio\/requests\/[a-f0-9]{64}\.json$/.test(p);
   async function blobId(text){const body=bytes.encode(text),header=bytes.encode('blob '+body.length+'\0'),raw=new Uint8Array(header.length+body.length);raw.set(header);raw.set(body,header.length);return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-1',raw)),x=>x.toString(16).padStart(2,'0')).join('');}
   const decode=s=>decoder.decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
   async function connect(token,name='yomu-data'){
@@ -23,7 +25,7 @@ function createYomuGitHub(A,fetcher=fetch) {
       }
       const commit=await api(repoPath+'/git/commits/'+ref.object.sha), listing=await api(repoPath+'/git/trees/'+commit.tree.sha+'?recursive=1');
       if(listing.truncated)throw Error('仓库目录过大，请使用专用的学习档案仓库。');
-      const files=Object.fromEntries(listing.tree.filter(x=>x.type==='blob'&&(validPart(x.path)||x.path===indexPath)).map(x=>[x.path,x.sha]));
+      const files=Object.fromEntries(listing.tree.filter(x=>x.type==='blob'&&(validPart(x.path)||isBoardRequest(x.path)||x.path===indexPath)).map(x=>[x.path,x.sha]));
       return {head:ref.object.sha,base:commit.tree.sha,files};
     }
     async function readBlob(sha){const b=await api(repoPath+'/git/blobs/'+sha);if(b.encoding!=='base64')throw Error('无法读取学习档案编码。');return decode(b.content);}
@@ -52,6 +54,11 @@ function createYomuGitHub(A,fetcher=fetch) {
         }
         known=remote.files;
         const files=A.shards(map);files.set(indexPath,JSON.stringify(indexFor(map,account),null,2)+'\n');
+        const queued=await Promise.all(boardTools.boardRequestFiles(map).map(async(board)=>[await boardTools.boardAudioKey(board),board]));
+        for(const [key,board] of queued){
+          const path='board-audio/requests/'+key+'.json';
+          if(!known[path])files.set(path,JSON.stringify(board)+'\n');
+        }
         const entries=[];const hashes={...known};
         for(const [path,content] of files){const sha=await blobId(content);hashes[path]=sha;if(known[path]!==sha)entries.push({path,mode:'100644',type:'blob',content});}
         if(!entries.length)return {map,hashes,head:remote.head};
@@ -62,7 +69,15 @@ function createYomuGitHub(A,fetcher=fetch) {
         catch(e){if(![409,422].includes(e.status)||cycle===3)throw e;}
       }
     }
-    return {account,login:user.login,name,branch:repo.default_branch,peek,sync};
+    async function boardFile(key,ext){
+      if(!/^[a-f0-9]{64}$/.test(key)||!['json','mp3'].includes(ext))throw Error('无效的板书音频地址。');
+      try{
+        const data=await api(repoPath+'/contents/board-audio/results/'+key+'.'+ext+'?ref='+encodeURIComponent(repo.default_branch));
+        if(data.encoding!=='base64'||typeof data.content!=='string')throw Error('无法读取板书音频。');
+        return ext==='json'?JSON.parse(decode(data.content)):new Blob([Uint8Array.from(atob(data.content.replace(/\s/g,'')),c=>c.charCodeAt(0))],{type:'audio/mpeg'});
+      }catch(error){if(error.status===404)return null;throw error;}
+    }
+    return {account,login:user.login,name,branch:repo.default_branch,peek,sync,boardFile};
   }
   return {connect,blobId};
 }

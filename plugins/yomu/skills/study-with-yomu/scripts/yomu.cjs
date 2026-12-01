@@ -73,7 +73,7 @@ async function syncInfo(){
 }
 async function main(){
  if(cmd==='sync-info')return syncInfo();
- if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
+ if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
  if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
  if(cmd==='where')return shard(...args);
  if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
@@ -148,6 +148,28 @@ async function main(){
     const text=read(args[0]);if(!C.hasLetters(text)||[...text].length>6000)throw Error('请提供 1–6000 字的日语原文。');
     const p=C.makeMaterial(args.slice(1).join(' '),text);s.materials.push(p);
     result={material:p.id,title:p.title,requests:C.askAnalysis(s,p).map(x=>x.id)};break;
+   }
+   case 'board-input':
+   case 'save-board':
+   case 'board-status':{
+    const [pid,sid,filename]=args,p=loc(s.materials,pid),sentence=loc(p.sentences,sid);
+    const support=p.analysis?.sentences.find(a=>a.id===sid);
+    if(!support)throw Error('请先为本句生成阅读支持。');
+    if(cmd==='board-input'){
+      result={instructions:C.BOARD_RULES+' 只返回 {"board":{...}}。',input:{sentence:sentence.text,translation:support.translation,grammar:support.grammar}};
+      mutate=false;
+    }else if(cmd==='board-status'){
+      const key=support.board&&await C.boardAudioKey(support.board);
+      const client=key&&args.includes('--remote')?await connectArchive(m):null;
+      const remote=client&&await client.boardFile(key,'json');
+      result={board:support.board||null,key:key||null,status:remote?.status||(key?'待配音':'无板书')};
+      mutate=false;
+    }else{
+      const raw=json(filename),board=C.saveBoard(raw.board||raw,sentence.text,support.tokens);
+      if(!board)throw Error('板书不符合格式。');
+      support.board=board;
+      result={key:await C.boardAudioKey(board),status:'待配音，完成 GitHub 同步后提交'};
+    }break;
    }
    case 'read':{const p=loc(s.materials,args[0]);loc(p.sentences,args[1]);C.creditSentence(s,p,args[1]);result=C.studyProgress(s);break;}
    case 'finish':{

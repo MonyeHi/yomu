@@ -405,6 +405,9 @@ function markComplete(s, p) {
   p.completedAt = now();
   if (!s.history.passages.some(x => x.id === p.id)) {const at=now();s.history.passages.push({id:p.id,pid:p.id,at});Core.finishReadingEvent(s,p,at);}
 }
+/* BOARD_FACTORY */
+const boardTools = typeof normalizeBoard === 'function' ? {BOARD_RULES,normalizeBoard,saveBoard,boardAudioKey,boardRequestFiles,drawcastBoard} : require('./board.js');
+
 function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false}={}) {
   if (!data || !Array.isArray(data.sentences)) throw new Error('AI 返回的分析格式不完整，请重试。');
   const updates = [];
@@ -436,6 +439,8 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
     restoreSenseAssignments(s,p,update);
     if(requireComplete){const coverage=annotationCoverage(original.text,update);if(!coverage.complete)throw new Error('本句尚有 '+coverage.issues.length+' 处词语缺少完整注释：'+coverage.issues.slice(0,8).map(x=>'「'+str(x.surface,22).trim()+'」'+x.reason).join('、')+'。重复词、已掌握词、助词和数字也须逐次返回，不得省略。');}
     if(requireRuby){const missing=annotationRubyIssues(update);if(missing.length)throw new Error('以下词缺少可定位的汉字注音：'+missing.slice(0,8).join('、')+'。请在 ruby 中按原样汉字提供对应读音；活用词不要省略注音，数字单位也要注音。');}
+    const board=boardTools.saveBoard(raw.board,original.text,tokens);
+    if(board||prior?.board)update.board=board||prior.board;
     updates.push(update);
   }
   if (!p.analysis) p.analysis = {summary:'',sentences:[],completed:false};
@@ -589,12 +594,12 @@ function sanitizeState(raw) {
       for (const a of arr(p.analysis.sentences)) {
         const original = m.sentences.find(x=>x.id===a.id); if (!original) continue;
         try {m.analysis.sentences.push({id:a.id,translation:str(a.translation,2500),tokens:alignTokens(original.text,a.tokens),
-          grammar:arr(a.grammar).slice(0,16).map(normalizeGrammar).filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface)),analyzedAt:str(a.analyzedAt,40)||now()});} catch { /* Keep original even when a stale annotation cannot be aligned. */ }
+          grammar:arr(a.grammar).slice(0,16).map(normalizeGrammar).filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface)),analyzedAt:str(a.analyzedAt,40)||now(),...(boardTools.normalizeBoard(a.board,original.text)?{board:boardTools.normalizeBoard(a.board,original.text)}:{})});} catch { /* Keep original even when a stale annotation cannot be aligned. */ }
       }
       m.analysis.completed = m.sentences.filter(x=>hasLetters(x.text)).every(x=>sentenceSupportComplete(x,m.analysis.sentences.find(a=>a.id===x.id)));
     }
     m.chats=arr(p.chats).slice(0,500).map(c=>({id:str(c.id,150)||uid(),title:str(c.title,150),selection:str(c.selection,2000),sentenceId:str(c.sentenceId,100),target:normalizeChatTarget(c.target),contextEnabled:c.contextEnabled!==false,contextUpdatedAt:str(c.contextUpdatedAt,40),createdAt:str(c.createdAt,40)||now(),updatedAt:str(c.updatedAt,40)||now(),
-      messages:orderChatReplies(arr(c.messages).slice(0,2000).filter(x=>['user','assistant'].includes(x.role)).map(x=>({id:str(x.id,150)||uid(),role:x.role,content:str(x.content,24000),contextEnabled:x.contextEnabled!==false,contextUpdatedAt:str(x.contextUpdatedAt,40),...(x.role==='assistant'?{blocks:normalizeAnswerBlocks(x.blocks),replyTo:str(x.replyTo,150)}:{}),...(x.contextSummary?{contextSummary:{related:num(x.contextSummary.related,200),extra:num(x.contextSummary.extra,200),characters:num(x.contextSummary.characters,30000)}}:{}),at:str(x.at,40)||now(),error:str(x.error,1500),learningDone:!!x.learningDone,learningNotice:str(x.learningNotice,1000)})))}));
+      messages:orderChatReplies(arr(c.messages).slice(0,2000).filter(x=>['user','assistant'].includes(x.role)).map(x=>({id:str(x.id,150)||uid(),role:x.role,content:str(x.content,24000),contextEnabled:x.contextEnabled!==false,contextUpdatedAt:str(x.contextUpdatedAt,40),...(x.role==='assistant'?{blocks:normalizeAnswerBlocks(x.blocks),replyTo:str(x.replyTo,150),...(boardTools.normalizeBoard(x.board)?{board:boardTools.normalizeBoard(x.board)}:{})}:{}),...(x.contextSummary?{contextSummary:{related:num(x.contextSummary.related,200),extra:num(x.contextSummary.extra,200),characters:num(x.contextSummary.characters,30000)}}:{}),at:str(x.at,40)||now(),error:str(x.error,1500),learningDone:!!x.learningDone,learningNotice:str(x.learningNotice,1000)})))}));
     return m;
   }).filter(p=>p.text.trim());
   const h=raw.history||{};
@@ -1475,6 +1480,7 @@ Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,ab
 Object.assign(Core,{CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
+Object.assign(Core,boardTools);
 /* STUDY_FACTORY */
 Object.assign(Core,(typeof createStudyTools==='function'?createStudyTools:require('./study.js'))(Core));
 /* AGENT_FACTORY */

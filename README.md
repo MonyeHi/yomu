@@ -15,6 +15,14 @@
 
 右上角的对话按钮打开最近对话，历史列表可切换对话。进入「输出任务」会按需补足三道题，通过一道后补一道，重做和草稿保留。首次读完的回应、选材、出题与讲解提示词均可调整。顶部「导出更新」生成 yomu-update.json，完整备份和独立 HTML 复习册可在网页内导出。
 
+### 有声互动白板
+
+生成阅读讲解和针对原句的问答时，板书会随内容一起保存。打开句子或回答旁的「白板」可翻看步骤，点原句里的词可继续提问。较早没有板书的注释可以单独补生成。
+
+同步到私库后，配音请求保存在 `board-audio/requests/`。启用配音时，将 [工作流文件](scripts/board-audio/yomu-board-audio.yml) 安装到私有 `yomu-data` 的 `.github/workflows/yomu-board-audio.yml`。工作流从 Yomu 取得程序，在 GitHub 云端调用 Kokoro 合成英语、VOICEVOX 朗读日语，并将音频与时间轴提交到 `board-audio/results/`。打开白板即可下载，缓存后支持离线回放。配音完成前可以手动翻看步骤。语音标注为 VOICEVOX: 四国めたん。
+
+若工作流尚未安装或需补处理旧请求，可在私库启用 Actions 后手动运行一次「Yomu board audio」。电脑和手机可在任务运行时关机。私库的 Actions 云端运行时间计入 GitHub 账号额度。
+
 ## Agent 和插件
 
 Agent 在当前对话里选新闻、生成阅读支持、批改写作和更新档案。手机普通 Chat 需所在账号可安装相应插件。已开放插件上传的 ChatGPT 网页可在 Plugins 上传 ZIP。工作区管理员也可导入本仓库作为 marketplace。Codex CLI 可运行：

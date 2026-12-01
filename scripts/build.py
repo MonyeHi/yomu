@@ -9,7 +9,7 @@ repo = Path(__file__).resolve().parents[1]
 src = repo / "src"
 skill = repo / "skills" / "study-with-yomu"
 subprocess.run([sys.executable, str(src / "build.py")], check=True)
-for name in ("app", "study", "specs", "agent", "archive", "github"):
+for name in ("app", "study", "specs", "agent", "archive", "github", "board"):
     copyfile(src / f"{name}.js", skill / "scripts" / f"{name}.js")
 html = (src / "dist" / "index.html").read_text()
 (skill / "assets" / "yomu.html").write_text(html)

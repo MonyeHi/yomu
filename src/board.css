@@ -1,0 +1,14 @@
+.yomu-board{display:grid;gap:12px}
+.board-source{margin:0;font-size:1.25rem;line-height:1.9;overflow-wrap:anywhere}
+.board-word{display:inline;border:0;background:transparent;color:inherit;padding:0;font:inherit;text-decoration:underline;text-decoration-color:#9ebca5;text-underline-offset:.19em;cursor:pointer}
+.board-word-speaking{background:#fae49d;color:#2d362b;border-radius:.2em}
+#board-frame{border:1px solid #dde6dd;border-radius:18px;background:#f7faf6;padding:clamp(12px,4vw,28px);display:grid}
+.board-node{border:1px solid #a5c2b0;border-radius:12px;padding:12px 16px;background:#fff;line-height:1.65;overflow-wrap:anywhere;animation:board-reveal .2s ease-out}
+.board-focus{font-size:1.2rem;color:#295645}
+.board-note{border-color:#b4c9db;color:#304b65}
+.board-connector{text-align:center;color:#5d7c69}
+.board-controls{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#board-audio audio{display:block;width:100%}
+#board-status{text-align:center;margin:0}
+@keyframes board-reveal{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.board-node{animation:none}}
