@@ -8,6 +8,16 @@
 
 用 split 生成编号。文本与换行来自 text。每句每次出现的实词、功能词和数词都要有独立可点的 support。标点可以留给程序对齐。保留助词与连体词边界，例如「生まれました／が」「その／生活」。token.reading 是辞书形读音，furigana 为表层词读音，汉字加 ruby，如 東京 的 [["東","とう"],["京","きょう"]]；数字无注音，1933年 的 ruby 为 [["年","ねん"]]。每句有中文 translation 和至少一个真实语法点，包含 form、原文 surface 或有序 anchors、meaning、explanation。网页待办的 analysis 格式还允许引用其提供的 learning_ref；独立导入新闻包直接给 lemma、义项和语法表述。
 
+### 逐句板书
+
+新闻包中，每个 `sentences` 元素也生成 `board`。已有新闻包没有该字段时仍可导入，并可单独补做板书。
+
+```json
+{"board":{"steps":[{"focus":"ねこ","note":"名词「ねこ」表示猫。","en":"The highlighted noun means cat."},{"focus":"です","note":"「です」让这个判断句听起来更礼貌。","en":"The highlighted ending makes the statement polite."}]}}
+```
+
+给 1–4 个简短步骤。focus 必须是原句中的连续片段，无法定位时填空字符串。note 是显示在白板上的中文说明。en 是只含英语的配音稿，日语词用 the highlighted word 等表达指代。阅读器会保存原句，配音任务另用 VOICEVOX 读日语。同一句的追问可复用这一格式，附在回答 JSON 的顶层 `board` 字段。
+
 归档布局是 archive/v1/index.json 与 archive/v1/种类/0..f.jsonl。一行对应一条记录。用 where 计算路径；JSON 解析后匹配字段，空格、日文转义和分隔符不会改变索引。索引提供 parts、metrics、lastReadingAt、latestMaterial、nextTasks、pendingHooks、pendingRequests。按需选择下列字段。
 
 | 种类 | 典型信息 |
