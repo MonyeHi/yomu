@@ -14,7 +14,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### 同步及汇报
 
-- 学习开始先用 `Y sync-info --remote`（已有授权）或 `Y sync-info`。它仅读摘要，返回最近学习变更的时间和来源、上次成功同步时间、本机是否有变更、远端核对结果。网页来源分为 `local`（本地网页）和 `github-pages`（GitHub 网页）。Muse 写入记 `muse`（默认）；ChatGPT 用 skill 写入时用 `Y --source chatgpt-skill` 或设 `YOMU_SOURCE=chatgpt-skill`，插件写入默认记 `chatgpt-plugin`。旧数据来源未知时如实说明。
+- 学习开始先用 `Y sync-info --remote`（已有授权）或 `Y sync-info`。它仅读摘要，返回最近学习变更的时间和来源、上次成功同步时间、本机是否有变更、远端核对结果。网页来源分为 `local`（本地网页）和 `github-pages`（GitHub 网页）。Muse 写入记 `muse`（默认）；ChatGPT 用 skill 写入时用 `Y --source chatgpt-skill` 或设 `YOMU_SOURCE=chatgpt-skill`，插件写入默认记 `chatgpt-plugin`。Dot 写入用 `Y --source dot` 或设 `YOMU_SOURCE=dot`。旧数据来源未知时如实说明。
 - `up-to-date` 时继续学习。已有授权且状态为 `remote-ahead` 或 `local-ahead` 时同步。若为 `both-changed`，先检查两端动了哪些题目、义项或草稿。不同记录可以合并。同一内容存在冲突，或遇到 `needs-check`、`remote-unknown` 且无法核实该同步的档案和版本时，说明情况并询问用户。保留导入记录的原始修改来源。
 - 实际修改后同步并用一句中文汇报写入内容、来源和同步结果。成功以返回的时间为准。离线、未授权或写入失败时说明“仅本地保存”或“等待导入”。用户问“谁最后改的、什么时候同步的”时只查状态。
 - 每次同步后汇报三件事：是否同步了、需不需要同步、上次更新来自哪里（用返回里的 `lastUpdate.source`）。
@@ -56,6 +56,12 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 - 每句阅读辅助同时生成 `board`，有对应原句的追问也在该轮回复内生成板书。直接用助教待办的 `Y request ID` 返回的格式和规则。注释和回答有效但板书有缺漏时，先保存学习内容。
 - 为已有注释补做时，用 `Y board-input 文章ID 句ID` 获取原句、注释与格式，写好 JSON 后用 `Y save-board 文章ID 句ID 文件.json` 保存。同步后，私库的 GitHub Actions 可领取配音请求。英语讲解用 Kokoro，日语原句用 VOICEVOX。阅读器可立即翻看板书。
 - `Y board-status 文章ID 句ID --remote` 可在已连接授权时查询音频状态。先实际查询，汇报待配音、完成或失败。让用户从阅读器打开本句的「白板」播放。旧版独立课件的生成器仍可用于已有课程包，见 `board/README.md`。
+
+### 首次运行
+
+- 数据目录不存在或为空时视为首次运行，先完成初始化再开始学习：确认数据目录位置；同步需要 GitHub 令牌，向用户索取一次，只存本机环境变量或本地配置，永不写进仓库、档案或聊天记录。
+- 初始化顺序：`Y sync` 拉取学习数据（偏好随档案一起同步）→ `Y config` 读偏好并按偏好执行 → 语义搜索 `npm ci` 并建索引（首次下载 embedding 模型）→ 需要板书视频时按 drawcast 技能的首次安装装工具链与 TTS 模型（VOICEVOX 体积大，首次生成视频时再装，除非用户要求预装）。
+- 模型和依赖只装一次；数据目录已有数据时跳过初始化，不要重复下载。初始化完成后汇报：数据是否同步、读到的偏好、哪些模型已就绪。
 
 ### 偏好同步
 

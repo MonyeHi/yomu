@@ -3101,7 +3101,7 @@ function createYomuArchive(C) {
     return row;
   }
   function newest(r){return [r.deleted||'',...Object.values(r.clock)].sort().at(-1)||'';}
-  const sourceNames={'local':'本地网页版','github-pages':'GitHub 网页版',muse:'Muse','chatgpt-skill':'ChatGPT Skill','chatgpt-plugin':'ChatGPT 插件',import:'文件导入',unknown:'未知来源','local-web':'本地网页版',skill:'Skill',plugin:'插件'};
+  const sourceNames={'local':'本地网页版','github-pages':'GitHub 网页版',muse:'Muse','chatgpt-skill':'ChatGPT Skill','chatgpt-plugin':'ChatGPT 插件',dot:'Dot',import:'文件导入',unknown:'未知来源','local-web':'本地网页版',skill:'Skill',plugin:'插件'};
   function writerId(source,device){
     const tag=source==='bootstrap'||Object.hasOwn(sourceNames,source)?source:'unknown';
     return 'yomu_'+tag+'_'+String(device).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,65);
