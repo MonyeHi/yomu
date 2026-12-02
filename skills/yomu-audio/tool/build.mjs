@@ -372,8 +372,11 @@ function dateStr(d = new Date()) {
 function notableConfig(lesson, cfg, runOpts) {
   const parts = [];
   const trLang = lesson.translation_lang ?? cfg.translation.lang;
-  if (trLang === "en") parts.push("英译");
-  if (trLang !== "en" && trLang !== "zh") parts.push(`${trLang}译`);
+  if (trLang !== cfg.translation.lang) {
+    if (trLang === "en") parts.push("英译");
+    else if (trLang === "zh") parts.push("中译");
+    else parts.push(`${trLang}译`);
+  }
   const jaSpeed = cfg.speed.ja;
   if (jaSpeed !== 1) parts.push(`${jaSpeed}速`);
   if (runOpts.style && runOpts.style !== (cfg.video.style || "karaoke")) parts.push(runOpts.style);

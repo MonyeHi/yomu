@@ -1,0 +1,42 @@
+diff --git a/docs/format.md b/docs/format.md
+index 50b1c66..b527106 100644
+--- a/docs/format.md
++++ b/docs/format.md
+@@ -61,6 +61,7 @@ A step is one thing said and what happens on the canvas meanwhile.
+ | `do` | The list of actions. |
+ | `pause` | Seconds of silence after the step. |
+ | `duration` | For a step with no `say`: how long it lasts. Without it, the step lasts as long as its actions. |
++| `ja` | Japanese to speak in this step's pause, as text or a list of texts. The renderer ignores it: an external tool speaks it and fills the pause (see the `voicevox-ja` helper — it synthesizes the Japanese, sets `pause` to fit, and mixes the audio into the rendered video). |
+ 
+ Steps play one after another. A spoken step lasts as long as its narration takes; if its actions take
+ longer, the next step waits for them.
+diff --git a/src/format/check.ts b/src/format/check.ts
+index e6ff0ef..f502868 100644
+--- a/src/format/check.ts
++++ b/src/format/check.ts
+@@ -687,9 +687,11 @@ export async function check(input: unknown, baseDir: string, geometry?: Resolved
+   steps.forEach((value, si) => {
+     const at = `step ${si + 1}`;
+     if (!isObject(value)) return fail(at, "a step must be an object.");
+-    unknownKeys(at, value, ["say", "do", "pause", "duration"]);
++    unknownKeys(at, value, ["say", "do", "pause", "duration", "ja"]);
+     const say = value.say;
+     if (say !== undefined && (typeof say !== "string" || !tokens(say).length)) fail(at, `"say" must be text with at least one word.`);
++    const ja = value.ja;
++    if (ja !== undefined && !(typeof ja === "string" || (Array.isArray(ja) && ja.every((s) => typeof s === "string")))) fail(at, `"ja" must be Japanese text, or a list of Japanese texts.`);
+     else if (typeof say === "string" && LATEX.test(say)) {
+       warn(at, `"say" has LaTeX in it: the voice says only the letters and numbers of it, and the captions show it as typed. Write the formula the way it is said ("x squared"), and show it in a "math" element.`);
+     }
+diff --git a/src/shared/types.ts b/src/shared/types.ts
+index 71eb29c..f402457 100644
+--- a/src/shared/types.ts
++++ b/src/shared/types.ts
+@@ -180,6 +180,8 @@ export interface Step {
+   pause?: number;
+   /** For a step without `say`: how long it lasts (default: as long as its actions take). */
+   duration?: number;
++  /** Japanese to speak in this step's pause, as text or a list. The renderer ignores it; an external tool (e.g. VOICEVOX) speaks it and fills the pause. */
++  ja?: string | string[];
+ }
+ 
+ export interface Script {

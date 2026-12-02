@@ -4,13 +4,15 @@ function createStudyTools(C) {
     finished: '用简体中文自然地恭喜我读完《{title}》。告诉我已经连续阅读 {streak} 天、累计读了 {words} 词次和 {passages} 篇。只用两句话，然后邀请我从待做题中选一道。',
     practice: '每道题只做一件事，优先复用本篇词义和我最近输出困难的语法。三个提示逐级展开。',
     timeZone: 'Asia/Shanghai', finishEnabled:true, afterReadPractice:true, theme:'bamboo',
-    schedule:'', reminderWindow:''
+    schedule:'', reminderWindow:'',
+    boardVideo:true, boardPrefetch:true, audioTranslationLang:'en', agentPrefs:''
   };
   function studyPrefs(raw={}) {
     const p={...defaults};
-    for (const k of ['news','finished','practice','schedule','reminderWindow']) if(typeof raw?.[k]==='string') p[k]=raw[k].slice(0,12000);
-    for (const k of ['finishEnabled','afterReadPractice']) if(typeof raw?.[k]==='boolean') p[k]=raw[k];
+    for (const k of ['news','finished','practice','schedule','reminderWindow','agentPrefs']) if(typeof raw?.[k]==='string') p[k]=raw[k].slice(0,12000);
+    for (const k of ['finishEnabled','afterReadPractice','boardVideo','boardPrefetch']) if(typeof raw?.[k]==='boolean') p[k]=raw[k];
     if(['bamboo','paper','indigo'].includes(raw?.theme)) p.theme=raw.theme;
+    if(['en','zh'].includes(raw?.audioTranslationLang)) p.audioTranslationLang=raw.audioTranslationLang;
     try { if(raw?.timeZone){new Intl.DateTimeFormat('en',{timeZone:raw.timeZone});p.timeZone=raw.timeZone;} } catch {}
     return p;
   }

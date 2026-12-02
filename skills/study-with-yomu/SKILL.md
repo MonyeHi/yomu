@@ -56,3 +56,18 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 - 每句阅读辅助同时生成 `board`，有对应原句的追问也在该轮回复内生成板书。直接用助教待办的 `Y request ID` 返回的格式和规则。注释和回答有效但板书有缺漏时，先保存学习内容。
 - 为已有注释补做时，用 `Y board-input 文章ID 句ID` 获取原句、注释与格式，写好 JSON 后用 `Y save-board 文章ID 句ID 文件.json` 保存。同步后，私库的 GitHub Actions 可领取配音请求。英语讲解用 Kokoro，日语原句用 VOICEVOX。阅读器可立即翻看板书。
 - `Y board-status 文章ID 句ID --remote` 可在已连接授权时查询音频状态。先实际查询，汇报待配音、完成或失败。让用户从阅读器打开本句的「白板」播放。旧版独立课件的生成器仍可用于已有课程包，见 `board/README.md`。
+
+### 偏好同步
+
+- 学习开始先读档案偏好：`Y config` 返回 study 偏好，其中 boardVideo（每句默认生成板书视频）、boardPrefetch（预生成下一句视频）、audioTranslationLang（音频译文语言 en/zh）、agentPrefs（自由文本的其他偏好，如呈现格式、存档与汇报习惯）。按档案偏好执行，不要凭记忆或技能里的例子猜。
+- 用户新表达或修改偏好时，立即用 `Y config <键> <值>` 写入档案并同步；自由文本偏好写进 agentPrefs。偏好属于学习记录，不写进技能文件。
+- 档案里没有设置时（新档案）的兜底默认：boardVideo 与 boardPrefetch 开启、audioTranslationLang 为 en。生成视频的格式与预取规则见 drawcast 技能（同仓库 `skills/drawcast`）；没有 Drawcast 工具链时按 drawcast 技能的首次安装说明装，装不了退回互动白板加配音并如实说明。
+- 预取指针独立于档案已读状态；没有学习者确认，不把句子标为已读。
+
+### 语义搜索
+
+- 技能目录下 `semantic-search/` 是本地语义搜索：按意思在档案里找单词、语法、句子、问答和测验输出，中/日/英互查，全部本地运行。学习者记得意思想不起词、查某个主题学过什么、复习时找例句、写作前找能用的表达、翻自己以前的回答和纠正时用它；精确查词仍用 `Y lookup`。
+- 首次使用先装一次：`cd semantic-search && npm ci`（Node 20+，约 700MB 磁盘；首次建索引联网下载约 130MB 模型，之后离线可用）。细节见 `semantic-search/README.md`。
+- 建索引：`YOMU_DATA_DIR=<数据目录>/archive/v1 node semantic-search/index.mjs`。增量更新，只嵌新增或变了的条目，通常几秒；学完新内容或同步档案后跑一次。不要常规全量重建，`--force` 只在换模型时用。
+- 搜索：`YOMU_DATA_DIR=<数据目录>/archive/v1 node semantic-search/search.mjs "重建"`，`--top N` 控制条数，`--json` 给机器读。离线或模型还没下载时加 `--regex-only`，只按字符找、不加载模型。
+- 搜索和建索引都只读档案，永不写入；索引文件留在本地，不同步、不进仓库。
