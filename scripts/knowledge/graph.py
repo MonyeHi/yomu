@@ -7,6 +7,7 @@ from collections import defaultdict
 from sudachipy import dictionary
 
 VERSION = 1
+ALGORITHM = 2
 LIMIT = dict(morphology=4, semantic=5, component=3, context=3, ai=2)
 MINIMUM = .70
 MARGIN = .05
@@ -63,12 +64,19 @@ def analyze(rows, previous, ask=None):
         ids = titles.get(term, [])
         return ids[0] if len(ids)==1 else None
 
+    frequency=defaultdict(int)
+    for record in cache.values():
+        for term in record['context']:
+            frequency[term]+=1
     for i, r in cache.items():
         if len(r['bases'])==1 and unique(r['bases'][0]):
             link(i,unique(r['bases'][0]),'morphology',.97,'Sudachi dictionary form')
         for t in r['context']:
             if unique(t):
-                link(i,unique(t),'context',.76,'Occurs in a saved example')
+                # Very common words provide little evidence of a meaningful link.
+                specificity=1-math.log(frequency[t])/math.log(max(2,len(words)))
+                mutual=r['lemma'] in cache[unique(t)]['context']
+                link(i,unique(t),'context',round(.44+.38*specificity+.11*mutual,3),'Occurs in a saved example')
     candidates = []
     for (kind,key), ids in buckets.items():
         if kind != 'component':
@@ -93,7 +101,16 @@ def analyze(rows, previous, ask=None):
         richness=len({words[i].get('meaning') for i in ids})/len(ids)
         transfer=min(1,math.log1p(size)/4)
         gain=.35*transfer+.2*richness+.2*relevance+.25*(1-1/size)
-        value=gain*(.55+.45*known)/(1+.3*(1-richness))
+        # Estimate bridges between distinct dictionary roots. Discount repeated
+        # senses, and use limited exposure when little is already mastered.
+        roots={root for i in ids for root in cache[i]['bases']}
+        bridge=min(1,len(roots)/size)
+        compression=1-1/size
+        gain=.7*gain+.15*bridge+.15*compression
+        readiness=.55+.45*known
+        interference=(len(ids)-size)/len(ids)
+        cost=.3*(1-richness)
+        value=gain*readiness/(1+cost+interference)
         candidates.append(dict(title=key,support=ids,value=round(value,4),count=size))
 
     ai = dict(previous.get('ai', {}))
@@ -135,7 +152,8 @@ def analyze(rows, previous, ask=None):
             counts[item]+=1
     # Greedy marginal coverage discounts overlapping explanations.
     ranked, covered=[],set()
-    budget=min(40,math.ceil(len(words)*.015))
+    readiness=sum(d.get('status')=='known' for d in words.values())/max(1,len(words))
+    budget=min(40,math.ceil(len(words)*(.005+.015*readiness)))
     while candidates and len(ranked)<budget:
         def marginal(c):
             return c['value']*len(set(c['support'])-covered)/len(c['support'])
@@ -145,4 +163,4 @@ def analyze(rows, previous, ask=None):
         candidates.remove(best)
         covered.update(best['support'])
         ranked.append(best)
-    return dict(version=VERSION,analysis=cache,edges=edges,candidates=ranked,ai=used)
+    return dict(version=VERSION,algorithm=ALGORITHM,analysis=cache,edges=edges,candidates=ranked,ai=used)

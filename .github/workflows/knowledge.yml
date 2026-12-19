@@ -27,7 +27,21 @@ jobs:
           persist-credentials: false
       - run: python3 -m pip install -r scripts/knowledge/requirements.txt
       - run: python3 scripts/knowledge/test_graph.py
+      - name: Check private sync configuration
+        id: config
+        env:
+          ARCHIVE_KEY: ${{ secrets.YOMU_DATA_TOKEN }}
+          MODEL_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          if [[ -z "$ARCHIVE_KEY" || -z "$MODEL_KEY" ]]; then
+            echo "::warning::Private sync disabled until YOMU_DATA_TOKEN and DEEPSEEK_API_KEY are configured."
+            echo 'Private graph refresh skipped because credentials are missing.' >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+          else
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Refresh private graph
+        if: steps.config.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.YOMU_DATA_TOKEN }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}

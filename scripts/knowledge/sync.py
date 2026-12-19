@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 import urllib.request
-from graph import analyze, VERSION
+from graph import analyze, VERSION, ALGORITHM
 
 ROOT='repos/MonyeHi/yomu-data'
 PATH='derived/knowledge-v1.json'
@@ -51,7 +51,7 @@ def sync(write=False, model=False):
     old=json.loads(blob(files[PATH])) if PATH in files else {}
     if os.getenv('REBUILD')=='true':
         old={}
-    if old.get('parts')==parts and old.get('version')==VERSION and old.get('deepseek')==model:
+    if old.get('parts')==parts and old.get('version')==VERSION and old.get('algorithm')==ALGORITHM and old.get('deepseek')==model:
         print('Already current')
         return
     rows=[json.loads(s) for sha in parts.values() for s in blob(sha).splitlines() if s]
@@ -72,7 +72,8 @@ def sync(write=False, model=False):
 if __name__=='__main__':
     action=os.getenv('GITHUB_ACTIONS')=='true'
     if action and not all(os.getenv(k) for k in ('GH_TOKEN','DEEPSEEK_API_KEY')):
-        sys.exit('Missing YOMU_DATA_TOKEN or DEEPSEEK_API_KEY in repository secrets')
+        print('::warning::Private sync inactive. Configure YOMU_DATA_TOKEN and DEEPSEEK_API_KEY.')
+        sys.exit(0 if os.getenv('GITHUB_EVENT_NAME')=='schedule' else 1)
     try:
         sync(action,action)
     except Exception:
