@@ -1,0 +1,35 @@
+name: Knowledge discovery
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild linguistic indexes
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 */3 * * *'
+  push:
+    branches: [main]
+    paths: ['scripts/knowledge/**', '.github/workflows/knowledge.yml']
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-main
+  cancel-in-progress: false
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main' && github.repository == 'MonyeHi/yomu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r scripts/knowledge/requirements.txt
+      - run: python3 scripts/knowledge/test_graph.py
+      - name: Refresh private graph
+        env:
+          GH_TOKEN: ${{ secrets.YOMU_DATA_TOKEN }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: python3 scripts/knowledge/sync.py
