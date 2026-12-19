@@ -1,6 +1,7 @@
 const archive=createYomuArchive(Core), github=createYomuGitHub(archive);
 const exchange={rows:new Map(),baseline:new Map(),hashes:{},cursor:'',lastFrom:'',client:null,owner:'',name:'yomu-data',login:'',device:uid(),busy:false,timer:null,note:'',queueBusy:false,queueError:'',lastSync:null};
 function loadExchange(saved={}){
+  exchange.connections=saved?.connections||null;
   exchange.lastSync=saved?.lastSync||null;exchange.note='';exchange.queueError='';
   exchange.rows=archive.fromRows(Array.isArray(saved?.rows)?saved.rows:[]);
   // Rows and state were saved together. Normalizing old sentences at startup is a read.
@@ -10,7 +11,7 @@ function loadExchange(saved={}){
 function captureExchange(source=readerSource()){
   exchange.baseline=archive.capture(exchange.rows,exchange.baseline,state,archive.writerId(source,exchange.device));
   state.lastUpdate=archive.latestUpdate(exchange.rows);
-  state.exchange={rows:[...exchange.rows.values()],hashes:exchange.hashes,cursor:exchange.cursor,lastFrom:exchange.lastFrom,owner:exchange.owner,importOwner:exchange.importOwner,name:exchange.name,login:exchange.login,lastSync:exchange.lastSync};
+  state.exchange={connections:exchange.connections,rows:[...exchange.rows.values()],hashes:exchange.hashes,cursor:exchange.cursor,lastFrom:exchange.lastFrom,owner:exchange.owner,importOwner:exchange.importOwner,name:exchange.name,login:exchange.login,lastSync:exchange.lastSync};
 }
 function exportUpdate(){
   saveOutputDraft();captureExchange();
@@ -50,7 +51,7 @@ async function syncNow(manual=true){
   const client=exchange.client;exchange.busy=true;exchange.note='正在同步…';syncIndicator();
   try{
     captureExchange();
-    const result=await client.sync(exchange.rows,exchange.hashes,(rows,id)=>archive.index(archive.materialize(rows,state),id,rows),()=>exchange.client===client);
+    const result=await client.sync(exchange.rows,exchange.hashes,(rows,id)=>archive.index(archive.materialize(rows,state),id,rows),()=>exchange.client===client,exchange.connections);
     if(exchange.client!==client)return;
     if(!canApplySync()&&(!manual||job)){exchange.note='已发送，结束编辑后接收更新';planSync(15000);return;}
     captureExchange();const rows=archive.fromRows(exchange.rows.values());
@@ -59,7 +60,7 @@ async function syncNow(manual=true){
     const after=JSON.stringify([...rows.values()].sort(rowOrder));
     if(before!==after)applyReplica(rows);
     if(after!==JSON.stringify([...result.map.values()].sort(rowOrder)))planSync(1500);
-    exchange.hashes=result.hashes;exchange.lastSync={at:now(),head:result.head};exchange.note='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+    exchange.connections=result.connections;exchange.hashes=result.hashes;exchange.lastSync={at:now(),head:result.head};exchange.note='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
     captureExchange();await db.save(state);
     if(before!==after)refreshSyncedView();
   }catch(err){exchange.note='更改已留在本机。'+err.message;if(manual)toast(exchange.note,true);}

@@ -80,7 +80,13 @@ function createStudyTools(C) {
     const material=s.materials.find(p=>p.id===pid);
     if(material){
       const related=new Set(C.materialItems(s,material).map(x=>x.id));
-      ctx.rows.sort((a,b)=>Number(related.has(ctx.refs[b.ref]))-Number(related.has(ctx.refs[a.ref])));
+      const nearby=new Set();
+      for(const {a,b} of C.teachingLinks(s)){
+        if(related.has(a.id))nearby.add(b.id);
+        if(related.has(b.id))nearby.add(a.id);
+      }
+      const rank=row=>related.has(ctx.refs[row.ref])?2:nearby.has(ctx.refs[row.ref])?1:0;
+      ctx.rows.sort((a,b)=>rank(b)-rank(a));
     }
     return ctx;
   }

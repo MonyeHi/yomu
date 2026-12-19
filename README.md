@@ -9,6 +9,12 @@
 | 独立 Skill | 安装 [study-with-yomu](skills/study-with-yomu)。支持该格式的 Codex、Muse 等智能体可从此目录使用。 |
 | Yomu 插件 | [下载插件 ZIP](https://monyehi.github.io/yomu/yomu-plugin.zip)，或从 [GitHub 插件目录](plugins/yomu) 安装。 |
 
+## 用 Lichtung 的连接选材
+
+Lichtung 将学习白板同步到同一私库的 `lichtung/graph.json` 后，Yomu 在下次 GitHub 同步时直接读取已上传的连接、忽略决定和最近一次练习结果。Yomu 仍负责义项和学习档案，Lichtung 负责白板关系。未上传的本机修改不会出现在另一端。没有新增配置或反馈文件。
+
+选材时用 `prepare-news` 获取最多四组复现目标，再用 `prepare-news passage.txt` 检查原文中的义项。优先考虑近期失误、到期复习、熟悉的搭配和主题偏好。只在发现结果与学习分片一致时才采用高分建议，且仅用来辅助选材。解释和练习可参考已连接的义项；不会因为相连就判定同义或计入掌握。停用的记录、已忽略的关系及合并掉的旧编号不会作为连接提供给模型。无连接时沿用原流程。
+
 ## 网页学习
 
 两种网页版都直接用 DeepSeek 生成逐句讲解、接续对话、组织义项、出题和批改。可以启用 Gemini Decisions 做评分复核和讲解深度判断。达到设置的本机上限、额度不足或服务不可用时，沿用 DeepSeek。网页只将密钥发送给相应服务。个人定制 HTML 按文件持有者使用，程序仓库的下载包不包含任何人的密钥。

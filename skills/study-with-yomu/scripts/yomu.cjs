@@ -101,7 +101,7 @@ async function main(){
       if(day(Date.now())-day(i.lastReadingAt)>86400000)metrics.streak=0;
     }return {metrics,lastReadingAt:i.lastReadingAt||null,latestMaterial:i.latestMaterial,nextTasks:i.nextTasks||[],pendingRequests:i.pendingRequests||[]};
   }
-  let map=loadMap(),s=A.materialize(map,C.freshState());
+  let map=loadMap(),s=A.materialize(map,C.freshState());s.exchange={connections:m.connections};
   const before=new Map([...A.project(s)].map(([k,r])=>[k,structuredClone(r)]));
   let result,mutate=true;
   switch(cmd){
@@ -134,7 +134,8 @@ async function main(){
    }
    case 'prepare-news':{
     const text=args[0]?read(args[0]):'',ctx=C.buildLearningContext(s,text);
-    result={profile:s.profile,instructions:s.settings.study.news,learning:ctx.data,recent_topics:s.materials.slice(-5).map(p=>p.title)};mutate=false;break;
+    const plan=C.newsPlan(s,ctx,text);
+    result={profile:s.profile,instructions:s.settings.study.news,...(plan?{plan}:{}),learning:ctx.data,recent_topics:s.materials.slice(-5).map(p=>p.title)};mutate=false;break;
    }
    case 'config':{
     const key=args[0],p=s.settings.study;if(!key){result=p;mutate=false;break;}
@@ -200,7 +201,7 @@ async function main(){
    case 'review':{if(args[2]&&!['paper','indigo','bamboo'].includes(args[2]))throw Error('未知配色');write(path.resolve(args[1]),C.themedReview(s,loc(s.materials,args[0]),args[2]||s.settings.study.theme));return {file:path.resolve(args[1])};}
    case 'sync':{
     const client=await connectArchive(m,args[0]);
-    const out=await client.sync(map,m.hashes||{},(rows,owner)=>A.index(A.materialize(rows,s),owner,rows));map=out.map;m.hashes=out.hashes;m.account=client.account;m.repo=client.name;m.lastSync={at:clock(),head:out.head};s=A.materialize(map,s);save(map,m,s);return {account:m.account,head:out.head,lastSyncedAt:m.lastSync.at,lastUpdate:A.latestUpdate(map),localPending:m.localPending};
+    const out=await client.sync(map,m.hashes||{},(rows,owner)=>A.index(A.materialize(rows,s),owner,rows),undefined,m.connections);m.connections=out.connections;map=out.map;m.hashes=out.hashes;m.account=client.account;m.repo=client.name;m.lastSync={at:clock(),head:out.head};s=A.materialize(map,s);save(map,m,s);return {account:m.account,head:out.head,lastSyncedAt:m.lastSync.at,lastUpdate:A.latestUpdate(map),localPending:m.localPending};
    }
    default:throw Error('未知命令 '+cmd);
   }

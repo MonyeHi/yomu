@@ -460,6 +460,62 @@ function normalizeContextConfig(raw={}) {
   const limits={weakWords:[0,200],related:[0,200],reviewGrammar:[0,15],maxChars:[1000,30000],historyMessages:[0,24],historyChars:[1000,16000]};
   return Object.fromEntries(Object.entries(CONTEXT_DEFAULTS).map(([key,value])=>[key,Number.isFinite(Number(raw[key]))?Math.round(Math.max(limits[key][0],Math.min(limits[key][1],Number(raw[key])))):value]));
 }
+// Only a bounded one-hop neighbourhood is exposed to teaching prompts.
+// Suggestions affect selection, never the factual explanation of a passage.
+function teachingLinks(s){
+ const cache=s.exchange?.connections;
+ if(!cache?.links?.length)return [];
+ const live=new Map(s.learning.filter(x=>x.contextEnabled!==false&&!isLearningSuppressed(s,x)).map(x=>[x.id,x]));
+ const links=[];
+ for(const [i,j,kind,weight] of cache.links){
+   const a=live.get(i),b=live.get(j);
+   if(a&&b)links.push({a,b,kind,weight});
+ }
+ return links;
+}
+function referenceLinks(s,refs,limit=4){
+ const ids=new Map(Object.entries(refs).map(([ref,id])=>[id,ref]));
+ return teachingLinks(s).filter(e=>e.kind!=='suggested'&&ids.has(e.a.id)&&ids.has(e.b.id))
+   .slice(0,limit).map(e=>[ids.get(e.a.id),ids.get(e.b.id),e.kind]);
+}
+function newsPlan(s,ctx,text){
+ const links=teachingLinks(s);
+ if(!links.length)return;
+ const matched=new Set(ctx.data.related.map(row=>ctx.refs[row[0]]));
+ const grades=new Map(),nowMs=Date.now();
+ for(const r of s.history.reviews){
+   const t=Date.parse(r.at);
+   if(t>(grades.get(r.itemId)?.time||0))grades.set(r.itemId,{time:t,miss:r.grade==='again',due:Date.parse(r.dueAt)<=nowMs});
+ }
+ for(const [id,time,ok] of s.exchange.connections.signals||[]){
+   if(time>(grades.get(id)?.time||0))grades.set(id,{time,miss:!ok});
+ }
+ const misses=new Set(s.output.attempts.slice(-20).filter(t=>!t.disputed&&t.review?.confidence>=.7).flatMap(t=>t.targets.filter(x=>t.review.targets?.some(v=>v.ref===x.ref&&v.confidence>=.7&&v.verdict==='needs_work')).map(x=>x.recordId)));
+ const candidates=new Map(),recent=new Set(s.output.tasks.slice(-5).flatMap(t=>(t.targets||[]).map(x=>x.recordId)));
+ for(const {a,b,kind,weight} of links)for(const [x,y] of [[a,b],[b,a]]){
+   if(x.status==='known'||text&&!matched.has(x.id)||!x.lemma||!y.lemma)continue;
+   if(['N1','N2','N3'].includes(x.jlpt)&&/N[45]/.test(s.profile.level))continue;
+   const review=grades.get(x.id),familiar=y.status==='known'||y.seenCount>=3;
+   const score=(review?.miss||misses.has(x.id)?5:review?.due?4:x.status==='learning'?3:1)
+     +weight+(kind==='suggested'?0:1)+(familiar?1:0)+(matched.has(y.id)?2:0)
+     -Number(recent.has(x.id))-Number(review&&!review.miss&&nowMs-review.time<86400000||false);
+   if(!candidates.has(x.id)||score>candidates.get(x.id).score)candidates.set(x.id,{x,y,score,kind});
+ }
+ const used=new Set(),items=[];
+ const term=x=>[str(x.lemma,48),str(x.reading,48),str(x.sense||x.meaning,72)];
+ for(const {x,y,kind} of [...candidates.values()].sort((a,b)=>b.score-a.score)){
+   if(used.has(x.id)||used.has(y.id))continue;
+   const item={target:term(x),state:x.status};
+   if(!text||matched.has(y.id)){
+     item.context=term(y);item.basis=kind;
+   }
+   items.push(item);used.add(x.id);used.add(y.id);
+   if(items.length===4)break;
+ }
+ const plan={guidance:'先满足兴趣、难度和事实要求。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',items};
+ while(items.length&&ctx.characters+JSON.stringify(plan).length>s.settings.context.maxChars)items.pop();
+ if(items.length)return plan;
+}
 function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],material=null,sentenceIds=null,personalOnly=false}={}) {
   const cfg=normalizeContextConfig(config),refs={},used=new Set(),data={columns:['ref','kind','term','reading','sense','state','seen','note','pos','jlpt','match'],related:[],weak_words:[]};
   const eligible=s.learning.filter(x=>x.contextEnabled!==false),matched=learningMatchCandidates(s,text,{material,sentenceIds});
@@ -481,6 +537,11 @@ function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],mat
   // that do not occur in this passage are never sampled into a request.
   const weak=eligible.filter(x=>x.kind==='vocabulary'&&['learning','encountered'].includes(x.status)&&!used.has(x.id)).sort((a,b)=>Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id));
   for(const item of weak.slice(0,cfg.weakWords))if(!add('weak_words',item))break;
+  const links=referenceLinks(s,refs);
+  if(links.length){
+    data.connections={pairs:links,guide:'仅在原句相关时用已有联系搭桥。连线不证明近义、词源或掌握程度。'};
+    if(JSON.stringify(data).length>cfg.maxChars)delete data.connections;
+  }
   const outputRows=readingOutputContext(s,refs);if(outputRows.length){data.output=outputRows;while(data.output.length&&JSON.stringify(data).length>cfg.maxChars)data.output.pop();if(!data.output.length)delete data.output;}
   return {data,refs,characters:JSON.stringify(data).length,counts:{related:data.related.length,weakWords:data.weak_words.length,reviewGrammar:0,omitted:Math.max(0,new Set([...matched.keys(),...targetSet]).size-data.related.length)}};
 }
@@ -1375,7 +1436,25 @@ function outputCandidates(s,{focusIds=[],prefs=s.settings.outputPrefs}={}){
  const score=item=>{const stats=outputStats(s,item.id),recent=stats.recent.at(-1);return (recent&&!recent.correct?70:0)+(stats.tasks&&!stats.independentCorrect?50:0)+(!stats.tasks?30:0)+(item.status==='learning'?20:0)+(!stats.lastAt?15:Math.min(30,Math.max(0,(Date.now()-Date.parse(stats.lastAt))/86400000)))-stats.independentCorrect*4;};
  const ranked=eligible.map(x=>({x,score:score(x)})).sort((a,b)=>b.score-a.score||a.x.seenCount-b.x.seenCount||a.x.id.localeCompare(b.x.id)).map(x=>x.x),chosen=[];
  for(const item of ranked){if(chosen.length>=cfg.poolSize)break;if(item.kind==='grammar'&&chosen.filter(x=>x.kind==='grammar').length>=4&&!focus.size)continue;chosen.push(item);}
+ // Reserve at most one slot for a trusted partner of a high-priority
+ // target, after all normal difficulty, suppression and audit checks.
+ if(!focus.size&&chosen.length>=3){
+   const top=new Set(chosen.slice(0,3).map(x=>x.id)),partners=new Set();
+   for(const {a,b,kind} of teachingLinks(s)){
+     if(kind==='suggested')continue;
+     if(top.has(a.id))partners.add(b.id);
+     if(top.has(b.id))partners.add(a.id);
+   }
+   const partner=ranked.find(x=>partners.has(x.id)&&!top.has(x.id)&&x.kind!=='grammar');
+   if(partner&&!chosen.includes(partner))chosen[chosen.length-1]=partner;
+ }
  const refs={},rows=chosen.map((item,i)=>{const ref='O'+(i+1),stats=outputStats(s,item.id);refs[ref]=item.id;return {ref,kind:item.kind,term:item.lemma,reading:item.reading,sense:item.sense||item.meaning,meaning:str(item.meaning,240),pos:item.pos,jlpt:item.jlpt,state:item.status,output:{first_tasks:stats.tasks,independent:[stats.independentCorrect,stats.independent],assisted:[stats.assistedCorrect,stats.assisted],last_at:stats.lastAt,recent_error:!!stats.recent.at(-1)&&!stats.recent.at(-1).correct}};});
+ const pairs=referenceLinks(s,refs,3);
+ for(const [a,b] of pairs){
+   const row=rows.find(x=>x.ref===a);
+   row.practice_with=b;
+   row.practice_note='可自然搭配练习，不推断同义；换情境检验独立使用。';
+ }
  return {refs,rows,difficulty,type:cfg.type,focusRefs:Object.keys(refs).filter(ref=>focus.has(refs[ref]))};
 }
 function makeOutputTask(s,data,context){
@@ -1477,7 +1556,7 @@ Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sam
 Object.assign(Core,{sourceUnits,sourceSpan,learningMatchCandidates,chatLearningScope,analyzeBatch});
 Object.assign(Core,{normalizeRubyParts,furiganaSegments,renderFurigana,isNumberExpression,tokenBoundaryProblem,annotationCoverage,sentenceSupportComplete});
 Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,abortableTtsDelay,synthesizeOnlineSpeech});
-Object.assign(Core,{CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
+Object.assign(Core,{newsPlan,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
 Object.assign(Core,boardTools);
