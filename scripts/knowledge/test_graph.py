@@ -10,3 +10,28 @@ for r in rows:
     assert sum(e['kind']=='semantic' for e in edges)<=5
 assert analyze(rows,g)==g
 print('Graph checks passed')
+
+from semantic import discover
+import numpy as np
+import base64
+import json
+
+def pair(reading):
+    return [dict(id=str(i),kind='learning',data=dict(lemma=w,reading=r))
+            for i,(w,r) in enumerate([('火',reading),('花火','はなび')])]
+
+plain=analyze(pair('か'),{})['edges'][0]
+supported=analyze(pair('ひ'),{},lambda _:['invented'])['edges'][0]
+assert 'originSource' not in plain and 'originSource' in supported
+assert supported['score']==round(plain['score']+.02,4) and 'explanation' not in supported
+assert not analyze(pair('か'),{},similarities=[('0','1',.79)])['edges'][0].get('originSource')
+def fake(texts):
+    for text in texts:
+        yield base64.b64encode(np.array([1,2,3],dtype='int8')).decode()
+words={r['id']:r['data'] for r in pair('ひ')}
+cache={}
+first=list(discover(words,{},cache,fake))
+assert len(first)==1
+assert first==list(discover(words,cache,{},lambda _:1/0))
+assert not list(discover({}, {}, {}))
+print('Provenance cap and incremental embeddings passed')

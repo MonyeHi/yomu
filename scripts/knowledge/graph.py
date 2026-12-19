@@ -5,9 +5,10 @@ import math
 import re
 from collections import defaultdict
 from sudachipy import dictionary
+from origins import corroboration
 
 VERSION = 1
-ALGORITHM = 2
+ALGORITHM = 3
 LIMIT = dict(morphology=4, semantic=5, component=3, context=3, ai=2)
 MINIMUM = .70
 MARGIN = .05
@@ -17,7 +18,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def analyze(rows, previous, ask=None):
+def analyze(rows, previous, ask=None, similarities=()):
     words = {}
     for row in rows:
         data = row['data']
@@ -77,6 +78,10 @@ def analyze(rows, previous, ask=None):
                 specificity=1-math.log(frequency[t])/math.log(max(2,len(words)))
                 mutual=r['lemma'] in cache[unique(t)]['context']
                 link(i,unique(t),'context',round(.44+.38*specificity+.11*mutual,3),'Occurs in a saved example')
+    for a,b,similarity in similarities:
+        if a in words and b in words and similarity>=.88:
+            link(a,b,'semantic',round(.70+.14*(similarity-.88)/.12,4),
+                 f'Multilingual MiniLM similarity {similarity:.2f}')
     candidates = []
     for (kind,key), ids in buckets.items():
         if kind != 'component':
@@ -113,12 +118,18 @@ def analyze(rows, previous, ask=None):
         value=gain*readiness/(1+cost+interference)
         candidates.append(dict(title=key,support=ids,value=round(value,4),count=size))
 
+    # Corroboration never establishes an edge or clears the minimum threshold.
+    for (a,b),edge in pairs.items():
+        source=corroboration(words[a],words[b])
+        if source:
+            edge['originSource']=source
+            edge['score']=min(1,round(edge['score']+.02,4))
     ai = dict(previous.get('ai', {}))
     pending = []
     for pair, edge in sorted(pairs.items(),key=lambda x:-x[1]['score']):
-        if edge['verified']:
+        if edge['verified'] or edge.get('originSource'):
             continue
-        key=digest([pair,[cache[i]['key'] for i in pair]])
+        key=digest([edge['kind'],pair,[cache[i]['key'] for i in pair]])
         edge['key']=key
         if key not in ai and len(pending)<12:
             pending.append((key,[words[i]['lemma'][:40] for i in pair]))

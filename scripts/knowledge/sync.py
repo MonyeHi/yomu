@@ -8,6 +8,8 @@ import sys
 import urllib.request
 from graph import analyze, VERSION, ALGORITHM
 
+from semantic import discover
+VECTORS='derived/minilm-v1.json'
 ROOT='repos/MonyeHi/yomu-data'
 PATH='derived/knowledge-v1.json'
 
@@ -55,13 +57,23 @@ def sync(write=False, model=False):
         print('Already current')
         return
     rows=[json.loads(s) for sha in parts.values() for s in blob(sha).splitlines() if s]
-    result=analyze(rows,old,ask if model else None)
+    prior=json.loads(blob(files[VECTORS])) if old and VECTORS in files else {}
+    vectors={}
+    def similarities():
+        words={r['id']:r['data'] for r in rows if r.get('kind')=='learning' and r['data'].get('lemma')
+               and r['data'].get('contextEnabled') is not False and not r.get('deleted')}
+        yield from discover(words,prior,vectors)
+    result=analyze(rows,old,ask if model else None,similarities())
     result.update(parts=parts,deepseek=model)
     content=json.dumps(result,ensure_ascii=False,sort_keys=True,separators=(',',':'))
     if not write:
         print('Local validation:',len(rows),'records,',len(result['edges']),'edges,',len(result['candidates']),'candidates')
         return result
-    new=api('/git/trees',base_tree=tree['sha'],tree=[dict(path=PATH,mode='100644',type='blob',content=content)])
+    changes=[]
+    for path,text in [(PATH,content),(VECTORS,json.dumps(vectors,sort_keys=True))]:
+        sha=api('/git/blobs',content=text,encoding='utf-8')['sha']
+        changes.append(dict(path=path,mode='100644',type='blob',sha=sha))
+    new=api('/git/trees',base_tree=tree['sha'],tree=changes)
     commit=api('/git/commits',message='Refresh derived knowledge',tree=new['sha'],parents=[head])
     # Non-fast-forward publication fails safely if another device uploaded first.
     subprocess.run(['gh','api','-X','PATCH',ROOT+'/git/refs/heads/main','-f','sha='+commit['sha']],
