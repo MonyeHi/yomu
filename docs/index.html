@@ -952,12 +952,15 @@ function graphFrequencyUtility(rows){
  return {utility,coverage,registers:profiles};
 }
 function reviewSignals(s){
- const grades=new Map(),nowMs=Date.now();
+ const grades=new Map(),nowMs=Date.now(),events=new Map();
+ const addEvent=(id,time,correct,source)=>{if(!id||!Number.isFinite(time)||typeof correct!=='boolean')return;if(!events.has(id))events.set(id,[]);events.get(id).push({time,correct,source});};
  for(const r of s.history.reviews){
    const t=Date.parse(r.at);
+   addEvent(r.itemId,t,r.grade!=='again','review');
    if(Number.isFinite(t)&&t>(grades.get(r.itemId)?.time||0))grades.set(r.itemId,{time:t,grade:r.grade,miss:r.grade==='again',dueAt:r.dueAt||'',due:Date.parse(r.dueAt)<=nowMs});
  }
  for(const [id,time,ok] of s.exchange?.connections?.signals||[]){
+   addEvent(id,time,!!ok,'signal');
    if(time>(grades.get(id)?.time||0))grades.set(id,{...grades.get(id),time,miss:!ok,signal:true});
  }
  // Recent mistakes: latest output verdict per target wins, so a later
@@ -974,7 +977,8 @@ function reviewSignals(s){
    }
  }
  const recent=new Set(s.output.tasks.slice(-5).flatMap(t=>(t.targets||[]).map(x=>x.recordId)));
- return {grades,misses,recent,nowMs};
+ for(const list of events.values())list.sort((a,b)=>a.time-b.time);
+ return {grades,misses,recent,nowMs,events};
 }
 // Unified recommendation scoring, shared by graph recommend, the legacy
 // connection plan, the web UI and the skill CLI (same Core code): recent
@@ -1012,6 +1016,80 @@ function recommendation(item,{grades,misses,recent,nowMs},{utility=null,coverage
  const score=breakdown.mistake+breakdown.due+breakdown.state+breakdown.frequency+breakdown.connection-breakdown.penalty;
  return {category,categoryLabel:RECOMMEND_CATEGORIES[category],reasons,score,breakdown,dueAt:review?.dueAt||'',mistakeAt:mistakeAt?new Date(mistakeAt).toISOString():''};
 }
+// v2 graph decision model (linguistic-graph/v2 pedagogy.py + gritte_policy
+// BKT), ported as the single recommendation scorer for graph recommend.
+// The legacy additive weights above remain only as the no-graph fallback
+// (connections-only newsPlan). Memory parameters come from the P02
+// contract §7.3 explicit hypothesis table; hypothesis-2 adds the declared
+// micro-adjustment rules below. These are assumptions, not measured
+// memory parameters: never present recall as a measured prediction, never
+// auto-set known from it.
+//   recall(day) = mastery * 2^(-elapsedDays / halfLifeDays)
+//   assessed events update mastery by BKT (guess .1, slip .1,
+//   transition .05; first assessed event prior .3, as v2 observe());
+//   correct stretches half-life x1.6 (cap 60d), incorrect halves it
+//   (floor .5d); unassessed encounters are not mastery evidence.
+//   score = .5 * v2Base + errorUrgency + dueUrgency, where
+//   v2Base = (p * gain / cost) * (.5 + .5 * kellyFraction),
+//   p = acquisition proxy from ZPD shape, gain = (1-recall)*utility*
+//   (1+transfer), cost .35, readiness .5, context support .3 (v2
+//   defaults). Mistake/due signals enter through the same model:
+//   an incorrect event lowers mastery (BKT) and adds errorUrgency
+//   (1-recall) decaying over 30 days; a due review adds dueUrgency =
+//   max(0, .5 - recall), i.e. how far predicted recall has fallen
+//   below the .5 review target. No separate additive mistake/due/state
+//   points on the graph path.
+const MEMORY_MAPPING_VERSION='hypothesis-2';
+const MEMORY_MAPPING={encountered:{mastery:.10,confidence:.20,halfLifeDays:1},learning:{mastery:.45,confidence:.40,halfLifeDays:3},known:{mastery:.85,confidence:.80,halfLifeDays:21}};
+const V2_MODEL={readiness:.5,contextSupport:.3,cost:.35,guess:.1,slip:.1,transition:.05,firstPrior:.3,correctHalfLifeFactor:1.6,incorrectHalfLifeFactor:.5,maxHalfLifeDays:60,minHalfLifeDays:.5,reviewTargetRecall:.5,errorWindowDays:30,transferCap:.15};
+function bktProbability(prior,correct){
+ const known=correct?1-V2_MODEL.slip:V2_MODEL.slip,unknown=correct?V2_MODEL.guess:1-V2_MODEL.guess;
+ const den=prior*known+(1-prior)*unknown,posterior=den?prior*known/den:prior;
+ return posterior+(1-posterior)*V2_MODEL.transition;
+}
+function memoryFor(item,signals){
+ const base=MEMORY_MAPPING[item.status]||MEMORY_MAPPING.encountered;
+ let mastery=base.mastery,halfLifeDays=base.halfLifeDays,encounters=0;
+ const seenMs=Date.parse(item.lastSeenAt||item.updatedAt||item.createdAt||'');
+ let lastMs=Number.isFinite(seenMs)?seenMs:signals.nowMs;
+ const recallAt=ms=>mastery*Math.pow(2,-Math.max(0,ms-lastMs)/86400000/halfLifeDays);
+ for(const event of signals.events?.get(item.id)||[]){
+   const prior=encounters?recallAt(event.time):V2_MODEL.firstPrior;
+   mastery=bktProbability(prior,event.correct);
+   halfLifeDays=event.correct?Math.min(V2_MODEL.maxHalfLifeDays,halfLifeDays*V2_MODEL.correctHalfLifeFactor):Math.max(V2_MODEL.minHalfLifeDays,halfLifeDays*V2_MODEL.incorrectHalfLifeFactor);
+   lastMs=event.time;encounters++;
+ }
+ return {mastery,confidence:base.confidence,halfLifeDays,encounters,lastMs,recall:recallAt(signals.nowMs),memoryMappingVersion:MEMORY_MAPPING_VERSION};
+}
+function v2Recommendation(item,signals,{utility=.35,coverage=0,bestRegister='',connectionBonus=0,matchedContext=false}={}){
+ const memory=memoryFor(item,signals),recall=memory.recall;
+ const p=Math.min(.95,Math.max(.05,.12+.55*V2_MODEL.readiness+.2*recall+.15*V2_MODEL.contextSupport));
+ const zpd=4*p*(1-p);
+ const transfer=Math.min(V2_MODEL.transferCap,Math.max(0,connectionBonus)*.05+(matchedContext?.05:0));
+ const gain=(1-recall)*utility*(1+transfer);
+ const b=gain/V2_MODEL.cost,kelly=b>0?Math.max(0,Math.min(1,(b*p-(1-p))/b)):0;
+ const v2Base=(p*gain/V2_MODEL.cost)*(.5+.5*kelly);
+ const review=signals.grades.get(item.id);
+ const mistakeAt=Math.max(review?.miss?review.time||0:0,signals.misses.get(item.id)||0);
+ const mistakeAgeDays=mistakeAt?(signals.nowMs-mistakeAt)/86400000:Infinity;
+ const recentMistake=mistakeAgeDays<=V2_MODEL.errorWindowDays;
+ const errorUrgency=recentMistake?(1-recall)*Math.exp(-mistakeAgeDays/V2_MODEL.errorWindowDays):0;
+ const dueAtMs=Date.parse(review?.dueAt||''),due=Number.isFinite(dueAtMs)&&dueAtMs<=signals.nowMs;
+ const overdueDays=due?Math.max(0,Math.floor((signals.nowMs-dueAtMs)/86400000)):0;
+ const dueUrgency=due?Math.max(0,V2_MODEL.reviewTargetRecall-recall):0;
+ const category=recentMistake?'mistake':due||item.status==='learning'?'review':'new';
+ const reasons=[];
+ if(recentMistake)reasons.push('mistake:近期错题');
+ if(due)reasons.push(overdueDays>=1?'review:到期复习（逾期'+overdueDays+'天）':'review:到期复习');
+ if(item.status==='learning')reasons.push('learning:学习中');
+ else if(category==='new')reasons.push('new:新词（已遇见未学）');
+ reasons.push('recall:预测回忆概率'+Math.round(recall*100)+'%（假设模型）');
+ if(bestRegister||utility!=null)reasons.push('frequency:'+(bestRegister?bestRegister+' ':'')+(utility>=.6?'高频':utility>=.4?'中频':'低频')+'覆盖');
+ if(connectionBonus>0)reasons.push('connection:有熟悉的连接词可搭桥');
+ const breakdown={v2Base,errorUrgency,dueUrgency,masteryRecall:recall,acquisitionProxy:p,zpd,utility,gain,kellyFraction:kelly,transferBonus:transfer};
+ const score=.5*v2Base+errorUrgency+dueUrgency;
+ return {category,categoryLabel:RECOMMEND_CATEGORIES[category],reasons,score,breakdown,memory,recall,dueAt:review?.dueAt||'',mistakeAt:mistakeAt?new Date(mistakeAt).toISOString():''};
+}
 // graphRows: [{word_uid,kind,rank,population}] from the Turso frequency table.
 function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
  if(!arr(graphRows).length)return [];
@@ -1034,8 +1112,8 @@ function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
    const {utility,coverage,registers}=graphFrequencyUtility(rows);
    const partner=partners.get(item.id);
    const bestRegister=Object.entries(registers).sort((a,b)=>b[1]*GRAPH_REGISTER_WEIGHTS[b[0]]-a[1]*GRAPH_REGISTER_WEIGHTS[a[0]])[0]?.[0];
-   const rec=recommendation(item,signals,{utility,coverage,bestRegister,connectionBonus:partner?.bonus||0});
-   ranked.push({item,score:rec.score,scoreBreakdown:rec.breakdown,category:rec.category,categoryLabel:rec.categoryLabel,utility,coverage,registers,uid:str(item.graphMapping?.uid,120),wordUid,reasons:rec.reasons,dueAt:rec.dueAt,partner:partner?.partner||null,partnerKind:partner?.kind||''});
+   const rec=v2Recommendation(item,signals,{utility,coverage,bestRegister,connectionBonus:partner?.bonus||0});
+   ranked.push({item,score:rec.score,scoreBreakdown:rec.breakdown,category:rec.category,categoryLabel:rec.categoryLabel,utility,coverage,registers,recall:rec.recall,memory:rec.memory,uid:str(item.graphMapping?.uid,120),wordUid,reasons:rec.reasons,dueAt:rec.dueAt,partner:partner?.partner||null,partnerKind:partner?.kind||''});
  }
  ranked.sort((a,b)=>b.score-a.score||a.item.lemma.localeCompare(b.item.lemma)||a.item.id.localeCompare(b.item.id));
  // One recommendation per graph sense: duplicate records sharing a UID
@@ -1069,7 +1147,7 @@ function newsPlan(s,ctx,text,graphRows=null){
  // scoring, category (mistake/review/new) and reasons.
  for(const rec of graph){
    if(used.has(rec.item.id))continue;
-   const item={target:term(rec.item),state:rec.item.status,category:rec.category,categoryLabel:rec.categoryLabel,score:round2(rec.score),source:'graph',uid:rec.uid,utility:Number(rec.utility.toFixed(3)),registers:Object.keys(rec.registers),reasons:rec.reasons,...(rec.dueAt?{dueAt:rec.dueAt}:{})};
+   const item={target:term(rec.item),state:rec.item.status,category:rec.category,categoryLabel:rec.categoryLabel,score:round2(rec.score),source:'graph',uid:rec.uid,utility:Number(rec.utility.toFixed(3)),registers:Object.keys(rec.registers),recall:Number(rec.recall.toFixed(3)),memoryMappingVersion:MEMORY_MAPPING_VERSION,reasons:rec.reasons,...(rec.dueAt?{dueAt:rec.dueAt}:{})};
    if(rec.partner&&!used.has(rec.partner.id)&&(!text||matched.has(rec.partner.id))){
      item.context=term(rec.partner);item.basis=rec.partnerKind;used.add(rec.partner.id);
    }
@@ -2155,7 +2233,7 @@ Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sam
 Object.assign(Core,{sourceUnits,sourceSpan,learningMatchCandidates,chatLearningScope,analyzeBatch});
 Object.assign(Core,{normalizeRubyParts,furiganaSegments,renderFurigana,isNumberExpression,tokenBoundaryProblem,annotationCoverage,sentenceSupportComplete});
 Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,abortableTtsDelay,synthesizeOnlineSpeech});
-Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,RECOMMEND_WEIGHTS,RECOMMEND_CATEGORIES,planReserveChars,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
+Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,RECOMMEND_WEIGHTS,RECOMMEND_CATEGORIES,MEMORY_MAPPING_VERSION,MEMORY_MAPPING,V2_MODEL,bktProbability,memoryFor,v2Recommendation,reviewSignals,planReserveChars,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
 Object.assign(Core,boardTools);

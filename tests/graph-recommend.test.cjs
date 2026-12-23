@@ -142,7 +142,7 @@ test('prepare-news falls back without token and uses graph rows with one',async(
   }finally{server.close();}
 });
 
-test('recommendation fuses mistake, due review, learning and frequency into one ranking with categories and reasons',()=>{
+test('v2 memory model fuses mistake, due review, learning and frequency into one ranking with categories and reasons',()=>{
   const day=86400000,at=offset=>new Date(Date.now()+offset*day).toISOString();
   const s=stateWith([
     item('1','経済','encountered','word:10'),
@@ -158,10 +158,11 @@ test('recommendation fuses mistake, due review, learning and frequency into one 
   ];
   const graphRows=[...rowsFor('word:10',9000),...rowsFor('word:20',50),...rowsFor('word:30',5),...rowsFor('word:40',9999),...rowsFor('word:50',9000)];
   const ranked=C.graphRecommend(s,{graphRows,limit:5});
-  // mistake > due review > high-frequency new word > rare learning word > old mistake treated as new
-  assert.deepEqual(ranked.map(r=>r.item.lemma),['経済','写真','新聞','俳句','昔話']);
-  assert.deepEqual(ranked.map(r=>r.category),['mistake','review','new','review','new']);
-  assert.deepEqual(ranked.map(r=>r.categoryLabel),['错题','复习','新词','复习','新词']);
+  // mistake > due review > high-frequency new word > long-forgotten word
+  // (recall decayed to ~0, relearn value) > rare learning word still recalled
+  assert.deepEqual(ranked.map(r=>r.item.lemma),['経済','写真','新聞','昔話','俳句']);
+  assert.deepEqual(ranked.map(r=>r.category),['mistake','review','new','new','review']);
+  assert.deepEqual(ranked.map(r=>r.categoryLabel),['错题','复习','新词','新词','复习']);
   const byLemma=Object.fromEntries(ranked.map(r=>[r.item.lemma,r]));
   assert.ok(byLemma['経済'].reasons.includes('mistake:近期错题'));
   assert.ok(byLemma['経済'].reasons.some(r=>r.startsWith('review:到期复习')));
@@ -169,12 +170,15 @@ test('recommendation fuses mistake, due review, learning and frequency into one 
   assert.ok(byLemma['写真'].reasons.includes('learning:学习中'));
   assert.ok(byLemma['新聞'].reasons.some(r=>r.startsWith('new:新词')));
   assert.ok(byLemma['新聞'].reasons.some(r=>r.includes('高频覆盖')));
-  assert.equal(byLemma['経済'].scoreBreakdown.mistake,C.RECOMMEND_WEIGHTS.mistake);
-  assert.ok(byLemma['写真'].scoreBreakdown.due>C.RECOMMEND_WEIGHTS.due); // overdue bonus
+  assert.ok(byLemma['経済'].scoreBreakdown.errorUrgency>0); // recent mistake enters via BKT + error urgency
+  assert.ok(byLemma['写真'].scoreBreakdown.dueUrgency>0); // due: recall below the .5 review target
+  assert.ok(byLemma['経済'].recall<byLemma['写真'].recall); // incorrect 2d ago decays below correct 10d ago
+  assert.equal(byLemma['経済'].memory.memoryMappingVersion,C.MEMORY_MAPPING_VERSION);
   assert.ok(ranked.every(r=>r.reasons.length>=2));
   // plan items carry the same category/reasons/score (web and CLI share this)
   const plan=C.newsPlan(s,C.buildLearningContext(s,''),'',graphRows);
-  assert.deepEqual(plan.items.map(x=>x.category),['mistake','review','new','review']);
+  assert.deepEqual(plan.items.map(x=>x.category),['mistake','review','new','new']);
+  assert.ok(plan.items.every(x=>Number.isFinite(x.recall)&&x.memoryMappingVersion===C.MEMORY_MAPPING_VERSION));
   assert.ok(plan.items.every(x=>x.categoryLabel&&x.reasons.length&&Number.isFinite(x.score)));
   assert.equal(plan.items[0].dueAt,s.history.reviews[0].dueAt);
 });
@@ -220,4 +224,23 @@ test('context budget reserves a quota for newsPlan so related rows cannot squeez
   const legacyPlan=C.newsPlan(legacyState,legacyCtx,text);
   assert.ok(legacyPlan&&legacyPlan.items.some(x=>x.target[0]==='写真'));
   assert.ok(legacyCtx.characters+JSON.stringify(legacyPlan).length<=6000);
+});
+
+test('forgetting curve: recall decays with elapsed time, BKT updates mastery and half-life',()=>{
+  const day=86400000,at=offset=>new Date(Date.now()+offset*day).toISOString();
+  const mk=(id,lemma,reviews)=>{const s=stateWith([item(id,lemma,'learning','word:10')]);s.history.reviews=reviews;return s;};
+  const fresh=mk('1','写真',[{itemId:'1',at:at(-1),grade:'good',dueAt:at(6)}]);
+  const stale=mk('1','写真',[{itemId:'1',at:at(-10),grade:'good',dueAt:at(-3)}]);
+  const mFresh=C.memoryFor(fresh.learning[0],C.reviewSignals(fresh));
+  const mStale=C.memoryFor(stale.learning[0],C.reviewSignals(stale));
+  assert.ok(mFresh.recall>mStale.recall); // same word, longer elapsed -> lower predicted recall
+  assert.ok(mFresh.mastery>.8); // BKT correct raises mastery from the .45 learning prior
+  assert.ok(Math.abs(mFresh.halfLifeDays-4.8)<1e-9); // correct stretches half-life 3d x1.6
+  const wrong=mk('1','写真',[{itemId:'1',at:at(-1),grade:'again',dueAt:at(0)}]);
+  const mWrong=C.memoryFor(wrong.learning[0],C.reviewSignals(wrong));
+  assert.ok(mWrong.mastery<mFresh.mastery&&mWrong.halfLifeDays===1.5); // incorrect: BKT down, half-life halved
+  assert.ok(C.bktProbability(.3,true)>.8&&C.bktProbability(.3,false)<.1);
+  // stale due word outranks the same word freshly reviewed
+  const rows=rowsFor('word:10',50);
+  assert.ok(C.graphRecommend(stale,{graphRows:rows})[0].score>C.graphRecommend(fresh,{graphRows:rows})[0].score);
 });

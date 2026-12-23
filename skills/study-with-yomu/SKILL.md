@@ -31,7 +31,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 - 网页端设置页可填 Turso 只读 token（仅存浏览器 localStorage，不进档案/备份/同步）。导入文章生成讲解前，网页端查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek；tokens 必须原样返回候选中的 `graph_uid`，应用校验三次，仍失败进 audit 待用户终审，不编造 UID、不直接建档。无 token 或查询失败时降级原流程。
 - 条目身份以图谱 UID 判定同一义项，`graphMapping.uid` 随档案保存；释义本身不改，讲解只能 minimal 改编；中文释义锁定，用户可改并标用户编辑。
-- 图谱推荐（graph recommend）是选材与复现的最高优先级、非强制：按学习状态（近期失误/到期/学习中/已遇见，义项以 UID 对齐）、词频语域（newspaper/wikipedia/web/subtitles）与已有 connections 排序；材料自然性、兴趣、难度与事实可覆盖推荐，不得为凑词改动事实或硬塞。网页端设置页测试查询会列出当前图谱推荐；分析/聊天的额外复现词（weak_words）也按图谱推荐排序。无 token、查询失败或无 UID 条目时降级原逻辑，audit 规则不变。
+- 图谱推荐（graph recommend）是选材与复现的最高优先级、非强制：按 v2 图谱 Memory 模型排序（状态映射假设 hypothesis-2：三档状态→mastery/confidence/half-life，回忆概率随时间衰减，答对/答错以 BKT 更新 mastery 并伸缩 half-life；近期错题与到期复习并入同一评分，义项以 UID 对齐）、词频语域（newspaper/wikipedia/web/subtitles）与已有 connections。回忆概率是假设模型输出，不是实测预测，不得据此宣称遗忘或自动改状态；材料自然性、兴趣、难度与事实可覆盖推荐，不得为凑词改动事实或硬塞。网页端设置页测试查询会列出当前图谱推荐；分析/聊天的额外复现词（weak_words）也按图谱推荐排序。无 token、查询失败或无 UID 条目时降级原逻辑，audit 规则不变。
 
 ### 查询命令（只读本地档案）
 
@@ -64,7 +64,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### 选新闻和阅读
 
-连接来自同一私库的 Lichtung 同步图和知识发现结果。选材前按上述同步规则核对档案。在已授权且无冲突时，若本轮尚未同步，即使学习索引未变也执行一次 Y sync 刷新连接。若 prepare-news 返回 plan，先按兴趣和水平筛选真实新闻，再优先选择能自然复现 2–4 个目标、借助熟悉表达、引入最多 1–2 个新概念的材料。plan 中 `source=graph` 的目标是图谱推荐，最高优先级但非强制，材料自然性可覆盖；`source=connections` 只补位。每条目标带 `category`（mistake 错题/review 复习/new 新词）、`categoryLabel`、`score` 与 `reasons`：评分统一计入近期错题、到期复习（dueAt）、学习中状态与高频覆盖，选材和向用户说明时可引用 reasons，不要把分类当掌握证据。不得为凑词改动事实。suggested 只用于选材。connections 中的连线只作提示，须结合原文核实义项。读后可换场景让学习者独立使用目标，不能给关联词自动计分。没有连接时照常选材。
+连接来自同一私库的 Lichtung 同步图和知识发现结果。选材前按上述同步规则核对档案。在已授权且无冲突时，若本轮尚未同步，即使学习索引未变也执行一次 Y sync 刷新连接。若 prepare-news 返回 plan，先按兴趣和水平筛选真实新闻，再优先选择能自然复现 2–4 个目标、借助熟悉表达、引入最多 1–2 个新概念的材料。plan 中 `source=graph` 的目标是图谱推荐，最高优先级但非强制，材料自然性可覆盖；`source=connections` 只补位。每条目标带 `category`（mistake 错题/review 复习/new 新词）、`categoryLabel`、`score` 与 `reasons`：评分统一为 v2 Memory 模型：预测回忆概率（recall，假设模型）、近期错题、到期复习（dueAt）与高频覆盖，plan 目标带 recall 与 memoryMappingVersion，选材和向用户说明时可引用 reasons，不要把分类当掌握证据。不得为凑词改动事实。suggested 只用于选材。connections 中的连线只作提示，须结合原文核实义项。读后可换场景让学习者独立使用目标，不能给关联词自动计分。没有连接时照常选材。
 `prepare-news` 在环境变量 `YOMU_TURSO_TOKEN` 有 Turso 只读 token 时查图谱词频语域并优先图谱推荐，返回 `graph_recommend.status`（ok/no-token/no-uid/no-rows/error）；token 只从环境读，永不写文件、档案或聊天。无 token 或查询失败时降级原 plan 逻辑。
 
 1. 运行 `Y prepare-news`，按 news 偏好、级别、近期主题和薄弱词选材。主动查找并打开可靠的近期日语新闻，核实出版方、原始发布日期和事实。在推荐中说明为什么适合，并附原始链接。如果网页不可核实，请用户提供文章或链接。
