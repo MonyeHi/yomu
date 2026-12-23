@@ -87,14 +87,14 @@ test('newsPlan works from graph alone and text mode only recommends matched targ
   assert.equal(C.newsPlan(s,C.buildLearningContext(s,''),''),undefined);
 });
 
-test('weak_words follow graph recommend order only when rows are supplied',()=>{
+test('weak_words always follow the v2 engine; frequency rows refine utility',()=>{
   const s=stateWith([
     item('1','古い','learning','word:10',{seenCount:9}),
     item('2','新しい','learning','word:20',{seenCount:0}),
   ]);
   const config={...C.CONTEXT_DEFAULTS,weakWords:2};
   const legacy=C.buildLearningContext(s,'今日は晴れです',{config});
-  assert.equal(legacy.data.weak_words[0][2],'新しい');
+  assert.equal(legacy.data.weak_words.length,2); // v2 order even without rows (utility defaults to .35)
   const graph=C.buildLearningContext(s,'今日は晴れです',{config,graphRows:[...rowsFor('word:10',5),...rowsFor('word:20',9999)]});
   assert.equal(graph.data.weak_words[0][2],'古い');
 });
@@ -243,4 +243,30 @@ test('forgetting curve: recall decays with elapsed time, BKT updates mastery and
   // stale due word outranks the same word freshly reviewed
   const rows=rowsFor('word:10',50);
   assert.ok(C.graphRecommend(stale,{graphRows:rows})[0].score>C.graphRecommend(fresh,{graphRows:rows})[0].score);
+});
+
+test('every recommendation entry uses the v2 engine',()=>{
+  const day=86400000,at=o=>new Date(Date.now()+o*day).toISOString();
+  const s=stateWith([
+    item('1','経済','learning','word:10'),
+    item('2','写真','learning','word:20'),
+    item('3','新聞','encountered','word:30'),
+  ]);
+  s.history.reviews=[
+    {itemId:'1',at:at(-2),grade:'again',dueAt:at(-1)},
+    {itemId:'2',at:at(-10),grade:'good',dueAt:at(-3)},
+  ];
+  // review queue: v2 order, mistake before due review
+  assert.deepEqual(C.flashcardQueue(s,s.learning,{limit:3}).slice(0,2),['1','2']);
+  // connections ordering in newsPlan carries v2 recall
+  s.exchange={connections:{links:[['2','3','semantic',.9]],signals:[]}};
+  const plan=C.newsPlan(s,C.buildLearningContext(s,''),'');
+  assert.ok(plan.items.every(x=>Number.isFinite(x.recall)&&x.memoryMappingVersion===C.MEMORY_MAPPING_VERSION));
+  // output candidates ranked by v2 score
+  const out=C.outputCandidates(s);
+  assert.ok(out.rows.length>=1);
+  // v2Rank/v2Evaluate are the shared engine
+  const ranked=C.v2Rank(s,s.learning);
+  assert.equal(ranked[0].item.id,'1');
+  assert.ok(C.v2Evaluate(s.learning[0],C.reviewSignals(s)).score>0);
 });

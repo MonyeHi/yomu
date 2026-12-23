@@ -824,6 +824,28 @@ function v2Recommendation(item,signals,{utility=.35,coverage=0,bestRegister='',c
  const score=.5*v2Base+errorUrgency+dueUrgency;
  return {category,categoryLabel:RECOMMEND_CATEGORIES[category],reasons,score,breakdown,memory,recall,dueAt:review?.dueAt||'',mistakeAt:mistakeAt?new Date(mistakeAt).toISOString():''};
 }
+// The v2 engine is the single recommendation scorer for every entry
+// point (prepare-news/newsPlan, review queue, web recurrence targets,
+// skill, connections ordering, output candidates). evaluate = one item,
+// rank = ordered items, decide = newsPlan selection. The legacy additive
+// recommendation() remains only where no graph/memory signal exists at
+// all; missing frequency rows use the v2 missing-register utility .35.
+function graphUtilityByWord(graphRows){
+ const byWord=new Map();
+ for(const row of arr(graphRows)){const uid=str(row?.word_uid||row?.wordUid,120);if(!uid)continue;if(!byWord.has(uid))byWord.set(uid,[]);byWord.get(uid).push(row);}
+ const out=new Map();
+ for(const [uid,rows] of byWord)out.set(uid,graphFrequencyUtility(rows));
+ return out;
+}
+function v2Evaluate(item,signals,opts={}){return v2Recommendation(item,signals,opts);}
+function v2Rank(s,items,{graphRows=null,limit=Infinity}={}){
+ const signals=reviewSignals(s),utilities=graphUtilityByWord(graphRows);
+ return items.map(item=>{
+   const u=utilities.get(graphWordUid(item));
+   const rec=v2Recommendation(item,signals,{utility:u?u.utility:.35,coverage:u?u.coverage:0});
+   return {item,score:rec.score,recall:rec.recall,category:rec.category,reasons:rec.reasons,breakdown:rec.breakdown,memory:rec.memory};
+ }).sort((a,b)=>b.score-a.score||a.item.lemma.localeCompare(b.item.lemma)||a.item.id.localeCompare(b.item.id)).slice(0,limit);
+}
 // graphRows: [{word_uid,kind,rank,population}] from the Turso frequency table.
 function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
  if(!arr(graphRows).length)return [];
@@ -864,13 +886,14 @@ function newsPlan(s,ctx,text,graphRows=null){
  if(text)for(const id of learningMatchCandidates(s,text).keys())matched.add(id);
  const graph=graphRecommend(s,{graphRows,matchedIds:text?matched:null,limit:4});
  if(!links.length&&!graph.length)return;
- const signals=reviewSignals(s);
+ const signals=reviewSignals(s),utilities=graphUtilityByWord(graphRows);
  const candidates=new Map();
  for(const {a,b,kind,weight} of links)for(const [x,y] of [[a,b],[b,a]]){
    if(x.status==='known'||text&&!matched.has(x.id)||!x.lemma||!y.lemma)continue;
    if(['N1','N2','N3'].includes(x.jlpt)&&/N[45]/.test(s.profile.level))continue;
    const familiar=y.status==='known'||y.seenCount>=3;
-   const rec=recommendation(x,signals,{connectionBonus:weight+(kind==='suggested'?0:1)+(familiar?1:0),matchedContext:matched.has(y.id)});
+   const u=utilities.get(graphWordUid(x));
+   const rec=v2Recommendation(x,signals,{utility:u?u.utility:.35,coverage:u?u.coverage:0,connectionBonus:weight+(kind==='suggested'?0:1)+(familiar?1:0),matchedContext:matched.has(y.id)});
    if(!candidates.has(x.id)||rec.score>candidates.get(x.id).rec.score)candidates.set(x.id,{x,y,rec,kind});
  }
  const used=new Set(),items=[];
@@ -891,7 +914,7 @@ function newsPlan(s,ctx,text,graphRows=null){
  for(const {x,y,rec,kind} of [...candidates.values()].sort((a,b)=>b.rec.score-a.rec.score)){
    if(items.length===4)break;
    if(used.has(x.id)||used.has(y.id))continue;
-   const item={target:term(x),state:x.status,category:rec.category,categoryLabel:rec.categoryLabel,score:round2(rec.score),reasons:rec.reasons,...(rec.dueAt?{dueAt:rec.dueAt}:{})};
+   const item={target:term(x),state:x.status,category:rec.category,categoryLabel:rec.categoryLabel,score:round2(rec.score),recall:Number(rec.recall.toFixed(3)),memoryMappingVersion:MEMORY_MAPPING_VERSION,reasons:rec.reasons,...(rec.dueAt?{dueAt:rec.dueAt}:{})};
    if(graph.length)item.source='connections';
    if(!text||matched.has(y.id)){
      item.context=term(y);item.basis=kind;
@@ -933,13 +956,11 @@ function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],mat
   for(const item of related)add('related',item);
   // Supplement only learning / newly encountered vocabulary. Mastered records
   // that do not occur in this passage are never sampled into a request.
-  const weak=eligible.filter(x=>x.kind==='vocabulary'&&['learning','encountered'].includes(x.status)&&!used.has(x.id)).sort((a,b)=>Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id));
-  // Graph recommend outranks the legacy weak-word order for recurrence
-  // candidates; without graph rows the legacy order is untouched.
-  if(arr(graphRows).length&&cfg.weakWords>0){
-    const rank=new Map(graphRecommend(s,{graphRows,limit:weak.length}).map((rec,i)=>[rec.item.id,i]));
-    weak.sort((a,b)=>(rank.get(a.id)??weak.length)-(rank.get(b.id)??weak.length));
-  }
+  // Recurrence candidates are ordered by the v2 engine; frequency rows
+  // refine utility when supplied, otherwise the .35 missing-register
+  // default applies. No legacy weak-word order.
+  const weakPool=eligible.filter(x=>x.kind==='vocabulary'&&['learning','encountered'].includes(x.status)&&!used.has(x.id));
+  const weak=cfg.weakWords>0?v2Rank(s,weakPool,{graphRows}).map(r=>r.item):weakPool;
   for(const item of weak.slice(0,cfg.weakWords))if(!add('weak_words',item))break;
   const links=referenceLinks(s,refs);
   if(links.length){
@@ -1726,7 +1747,10 @@ function gradeFlashcard(s,itemId,grade,{at=now(),eventId=uid()}={}){
 }
 function flashcardQueue(s,items=s.learning,{at=now(),mode='due',limit=20}={}){
   const time=Date.parse(at),rows=items.map(item=>({item,review:reviewState(s,item.id)}));
-  return rows.filter(x=>mode!=='due'||!x.review.dueAt||Date.parse(x.review.dueAt)<=time).sort((a,b)=>Number(!a.review.dueAt)-Number(!b.review.dueAt)||(a.review.dueAt||'').localeCompare(b.review.dueAt||'')||Number(b.item.status==='learning')-Number(a.item.status==='learning')||a.item.seenCount-b.item.seenCount).slice(0,Math.max(1,Math.min(100,limit))).map(x=>x.item.id);
+  const pool=rows.filter(x=>mode!=='due'||!x.review.dueAt||Date.parse(x.review.dueAt)<=time).map(x=>x.item);
+  // Review order is the v2 engine's: lowest predicted recall / highest
+  // error and due urgency first, not raw due-date order.
+  return v2Rank(s,pool).slice(0,Math.max(1,Math.min(100,limit))).map(r=>r.item.id);
 }
 const removalIndexes=new WeakMap();
 function learningRemovalIndex(s){
@@ -1844,7 +1868,7 @@ function effectiveOutputDifficulty(s,prefs=s.settings.outputPrefs){const cfg=nor
 function outputCandidates(s,{focusIds=[],prefs=s.settings.outputPrefs}={}){
  const cfg=normalizeOutputPrefs(prefs),focus=new Set(focusIds.map(id=>findLearning(s,id)?.id).filter(Boolean)),audit=auditLearningRecords(s),difficulty=effectiveOutputDifficulty(s,cfg),dedup=new Set();
  const eligible=s.learning.filter(x=>x.contextEnabled!==false&&!isLearningSuppressed(s,x)&&x.meaning.trim()&&hasLetters(x.lemma)&&!isNumberExpression(x.lemma)&&(!focus.size||focus.has(x.id))&&(focus.size||(!audit.issues.get(x.id)?.length&&!['N1','N2','N3'].includes(x.jlpt)))).filter(x=>{const k=itemKey(x);if(dedup.has(k))return false;dedup.add(k);return true;});
- const score=item=>{const stats=outputStats(s,item.id),recent=stats.recent.at(-1);return (recent&&!recent.correct?70:0)+(stats.tasks&&!stats.independentCorrect?50:0)+(!stats.tasks?30:0)+(item.status==='learning'?20:0)+(!stats.lastAt?15:Math.min(30,Math.max(0,(Date.now()-Date.parse(stats.lastAt))/86400000)))-stats.independentCorrect*4;};
+ const signals=reviewSignals(s),score=item=>v2Recommendation(item,signals).score;
  const ranked=eligible.map(x=>({x,score:score(x)})).sort((a,b)=>b.score-a.score||a.x.seenCount-b.x.seenCount||a.x.id.localeCompare(b.x.id)).map(x=>x.x),chosen=[];
  for(const item of ranked){if(chosen.length>=cfg.poolSize)break;if(isFormKind(item.kind)&&chosen.filter(x=>isFormKind(x.kind)).length>=4&&!focus.size)continue;chosen.push(item);}
  // Reserve at most one slot for a trusted partner of a high-priority
@@ -1967,7 +1991,7 @@ Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sam
 Object.assign(Core,{sourceUnits,sourceSpan,learningMatchCandidates,chatLearningScope,analyzeBatch});
 Object.assign(Core,{normalizeRubyParts,furiganaSegments,renderFurigana,isNumberExpression,tokenBoundaryProblem,annotationCoverage,sentenceSupportComplete});
 Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,abortableTtsDelay,synthesizeOnlineSpeech});
-Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,RECOMMEND_WEIGHTS,RECOMMEND_CATEGORIES,MEMORY_MAPPING_VERSION,MEMORY_MAPPING,V2_MODEL,bktProbability,memoryFor,v2Recommendation,reviewSignals,planReserveChars,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
+Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,RECOMMEND_WEIGHTS,RECOMMEND_CATEGORIES,MEMORY_MAPPING_VERSION,MEMORY_MAPPING,V2_MODEL,bktProbability,memoryFor,v2Recommendation,v2Evaluate,v2Rank,graphUtilityByWord,reviewSignals,planReserveChars,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
 Object.assign(Core,boardTools);
