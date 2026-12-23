@@ -137,7 +137,7 @@ async function lichtungFrequencyRows(s){
 }
 async function main(){
  if(cmd==='sync-info')return syncInfo();
- if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials | lichtung [--board NAME] [--out graph.json] [--connections JSON] [--html [HTML]]';}
+ if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | sense-review | sense-accept [ID] | sense-replace ID UID | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials | lichtung [--board NAME] [--out graph.json] [--connections JSON] [--html [HTML]]';}
  if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
  if(cmd==='where')return shard(...args);
  if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
@@ -268,6 +268,12 @@ async function main(){
     const entry=C.addFormAudit(s,{kind:raw.kind,form:raw.form||raw.lemma,surface:raw.surface,meaning:raw.meaning,explanation:raw.explanation,connection:raw.connection,function:raw.function,example:raw.example,translation:raw.translation,jlpt:raw.jlpt},Array.isArray(raw.issues)?raw.issues:[],raw.source||'skill');
     result={id:entry.id,kind:entry.kind,form:entry.form,function:entry.function||'',status:entry.status};break;
    }
+   case 'sense-review':{
+    result=C.senseReviewItems(s).map(x=>({id:x.id,lemma:x.lemma,reading:x.reading,meaning:x.meaning,uid:x.graphMapping?.uid,confidence:x.graphMapping?.confidence,reason:x.graphMapping?.reason,candidates:x.graphMapping?.candidates||[]}));
+    mutate=false;break;
+   }
+   case 'sense-accept':{result={accepted:C.acceptSenseReview(s,args[0]||undefined)};break;}
+   case 'sense-replace':{const item=C.replaceSense(s,args[0],args[1]);result={id:item.id,lemma:item.lemma,uid:item.graphMapping?.uid,meaning:item.meaning,origin:item.graphMapping?.origin};break;}
    case 'delete-record':C.removeLearningRecords(s,[loc(s.learning,args[0]).id]);result={removed:args[0]};break;
    case 'merge':{if(args.length<2)throw Error('请选择保留项和待合并项');C.mergeSenseRecords(s,args[0],args.slice(1),{allowKindChange:true});result={kept:args[0]};break;}
    case 'import':{

@@ -164,20 +164,131 @@ test('UPOS slots validate; legacy slot and connection notation normalizes',()=>{
     C.itemKey({kind:'pattern',lemma:'〈NOUN1〉は〈NOUN2〉です'}));
 });
 
-test('graph UID lock accepts candidate sense uid and audits invented uid',async()=>{
-  const candidates=[{surface:'写真',word_uid:'word:1',readings:['しゃしん'],senses:[{uid:'word:1:sense:1',gloss:'photograph',pos:'n'}]}];
+const GRAPH_CANDIDATES=[{surface:'写真',word_uid:'word:1',readings:['しゃしん'],senses:[
+  {uid:'word:1:sense:1',gloss:'photograph',pos:'n'},{uid:'word:1:sense:2',gloss:'photographic print',pos:'n'}]}];
+function graphData(tokenPatch){
+  const data=analysisData([{kind:'collocation',surface:'写真を撮りました',form:'写真を撮る',meaning:'拍照',explanation:'固定搭配。'}]);
+  Object.assign(data.sentences[0].tokens[0],tokenPatch);return data;
+}
+function graphState(tokenPatch){
   const s=C.freshState(),p=C.makeMaterial('t','写真を撮りました。');s.materials.push(p);
-  const good=analysisData([{kind:'collocation',surface:'写真を撮りました',form:'写真を撮る',meaning:'拍照',explanation:'固定搭配。'}]);
-  good.sentences[0].tokens[0].graph_uid='word:1:sense:1';
-  C.applyAnalysis(s,p,good,['s1'],{requireComplete:true,requireGrammar:true,graphCandidates:candidates});
-  assert.equal(s.learning.find(x=>x.lemma==='写真').graphMapping.uid,'word:1:sense:1');
+  C.applyAnalysis(s,p,graphData(tokenPatch),['s1'],{requireComplete:true,requireGrammar:true,graphCandidates:GRAPH_CANDIDATES});
+  return {s,p,item:s.learning.find(x=>x.lemma==='写真'),token:p.analysis.sentences[0].tokens.find(x=>x.lemma==='写真')};
+}
 
-  const s2=C.freshState(),p2=C.makeMaterial('t','写真を撮りました。');s2.materials.push(p2);
+test('graph sense pick is default-accepted; low confidence waits for review, high is accepted',()=>{
+  const low=graphState({graph_uid:'word:1:sense:1',graph_confidence:'low',graph_reason:'也可能是冲印的照片'});
+  assert.equal(low.token.graphUid,'word:1:sense:1');
+  assert.equal(low.token.graphSelection,'ai-selected');assert.equal(low.token.graphReview,'pending');
+  assert.equal(low.token.graphConfidence,'low');assert.equal(low.token.graphReason,'也可能是冲印的照片');
+  assert.deepEqual(low.token.graphCandidates.map(c=>c.uid),['word:1:sense:1','word:1:sense:2']);
+  assert.equal(low.item.graphMapping.uid,'word:1:sense:1');
+  assert.equal(low.item.graphMapping.wordUid,'word:1');
+  assert.equal(low.item.graphMapping.origin,'ai-selected');
+  assert.equal(low.item.graphMapping.confidence,'low');
+  assert.equal(low.item.graphMapping.reason,'也可能是冲印的照片');
+  assert.equal(low.item.graphMapping.reviewStatus,'pending');
+  assert.deepEqual(low.item.graphMapping.candidates.map(c=>c.gloss),['photograph','photographic print']);
+  assert.deepEqual(C.senseReviewItems(low.s).map(x=>x.id),[low.item.id]);
+  assert.equal(low.s.history.formAudit.length,0);
+
+  const high=graphState({graph_uid:'word:1:sense:2',graph_confidence:'high',graph_reason:'语境明确'});
+  assert.equal(high.item.graphMapping.reviewStatus,'accepted');
+  assert.equal(high.token.graphReview,'accepted');
+  assert.equal(C.senseReviewItems(high.s).length,0);
+});
+
+test('invented, missing or deferred graph uid falls back to first candidate without blocking',async()=>{
+  for(const patch of [{graph_uid:'word:999:sense:1'},{},{graph_uid:'defer'}]){
+    const {s,item,token}=graphState(patch);
+    assert.equal(token.graphUid,'word:1:sense:1');
+    assert.equal(token.graphSelection,'ai-selected');
+    assert.equal(token.graphConfidence,'low');assert.equal(token.graphReview,'pending');
+    assert.match(token.graphReason,/兜底/);
+    assert.equal(item.graphMapping.uid,'word:1:sense:1');
+    assert.equal(item.graphMapping.reviewStatus,'pending');
+    assert.equal(s.history.formAudit.length,0);
+  }
+  // Through analyzeBatch: one attempt, no retry, no audit, sentence done.
+  const s=C.freshState(),p=C.makeMaterial('t','写真を撮りました。');s.materials.push(p);
   let calls=0;
-  const request=async()=>{calls++;const data=analysisData([{kind:'collocation',surface:'写真を撮りました',form:'写真を撮る',meaning:'拍照',explanation:'固定搭配。'}]);
-    data.sentences[0].tokens[0].graph_uid='word:999:sense:1';return data;};
-  const result=await C.analyzeBatch(s2,p2,['s1'],{request,wait:async()=>{},graphCandidates:candidates});
-  assert.equal(calls,3);assert.deepEqual(result.failed,['s1']);
-  const pending=s2.history.formAudit.filter(x=>x.status==='pending');
-  assert.equal(pending.length,1);assert.equal(pending[0].kind,'vocabulary');assert.equal(pending[0].form,'写真');
+  const request=async()=>{calls++;return graphData({graph_uid:'word:999:sense:1'});};
+  const result=await C.analyzeBatch(s,p,['s1'],{request,wait:async()=>{},graphCandidates:GRAPH_CANDIDATES});
+  assert.equal(calls,1);assert.deepEqual(result.failed,[]);
+  assert.equal(s.history.formAudit.length,0);
+  assert.equal(C.senseReviewItems(s).length,1);
+});
+
+test('graph uid without candidates is cleared, not an error',()=>{
+  const s=C.freshState(),p=C.makeMaterial('t','写真を撮りました。');s.materials.push(p);
+  const data=graphData({graph_uid:'word:1:sense:1',graph_confidence:'high',graph_reason:'编的'});
+  C.applyAnalysis(s,p,data,['s1'],{requireComplete:true,requireGrammar:true,graphCandidates:[]});
+  const token=p.analysis.sentences[0].tokens.find(x=>x.lemma==='写真');
+  assert.equal(token.graphUid,'');assert.equal(token.graphSelection,'');assert.equal(token.graphReview,'');
+  assert.equal(s.learning.find(x=>x.lemma==='写真').graphMapping,undefined);
+  assert.equal(s.history.formAudit.length,0);
+});
+
+test('replaceSense swaps sense in one tap and syncs tokens across materials',()=>{
+  const {s,p,item,token}=graphState({graph_uid:'word:1:sense:1',graph_confidence:'low',graph_reason:'拿不准'});
+  token.learningId=item.id;
+  const p2=C.makeMaterial('t2','写真を撮りました。');s.materials.push(p2);
+  C.applyAnalysis(s,p2,graphData({graph_uid:'word:1:sense:1',graph_confidence:'low'}),
+    ['s1'],{requireComplete:true,requireGrammar:true,graphCandidates:GRAPH_CANDIDATES});
+  assert.throws(()=>C.replaceSense(s,item.id,'word:999:sense:1'),/不在.*候选/);
+  const replaced=C.replaceSense(s,item.id,'word:1:sense:2');
+  assert.equal(replaced.graphMapping.uid,'word:1:sense:2');
+  assert.equal(replaced.graphMapping.wordUid,'word:1');
+  assert.equal(replaced.graphMapping.origin,'user-edited');
+  assert.equal(replaced.graphMapping.reviewStatus,'accepted');
+  assert.equal(replaced.meaning,'photographic print');assert.equal(replaced.sense,'photographic print');
+  for(const material of [p,p2]){
+    const t=material.analysis.sentences[0].tokens.find(x=>x.lemma==='写真');
+    assert.equal(t.graphUid,'word:1:sense:2');
+    assert.equal(t.graphSelection,'user-edited');assert.equal(t.graphReview,'accepted');
+    assert.equal(t.meaning,'photographic print');
+  }
+  assert.equal(C.senseReviewItems(s).length,0);
+  // A later AI pick for the same word does not overwrite the user's choice
+  // or archive a duplicate sense.
+  C.applyAnalysis(s,p,graphData({graph_uid:'word:1:sense:1',graph_confidence:'high',graph_reason:'AI 改主意'}),
+    ['s1'],{requireComplete:true,requireGrammar:true,graphCandidates:GRAPH_CANDIDATES});
+  assert.equal(s.learning.filter(x=>x.lemma==='写真').length,1);
+  assert.equal(item.graphMapping.uid,'word:1:sense:2');
+  assert.equal(item.graphMapping.origin,'user-edited');
+  const t=p.analysis.sentences[0].tokens.find(x=>x.lemma==='写真');
+  assert.equal(t.graphUid,'word:1:sense:2');assert.equal(t.graphSelection,'user-edited');
+});
+
+test('acceptSenseReview accepts one, a list, or all pending senses',()=>{
+  const {s,item,token}=graphState({graph_uid:'word:1:sense:1',graph_confidence:'low'});
+  const other=C.upsertLearning(s,{kind:'vocabulary',lemma:'撮る',reading:'とる',pos:'动词',meaning:'拍摄',sense:'拍摄',
+    graphUid:'word:2:sense:1',graphSelection:'ai-selected',graphConfidence:'low',graphReview:'pending',
+    graphCandidates:[{uid:'word:2:sense:1',gloss:'to take a photo',pos:'v'}]});
+  assert.equal(C.senseReviewItems(s).length,2);
+  assert.equal(C.acceptSenseReview(s,item.id),1);
+  assert.equal(item.graphMapping.reviewStatus,'accepted');
+  assert.equal(token.graphReview,'accepted');
+  assert.deepEqual(C.senseReviewItems(s).map(x=>x.id),[other.id]);
+  assert.equal(C.acceptSenseReview(s),1);
+  assert.equal(other.graphMapping.reviewStatus,'accepted');
+  assert.equal(C.senseReviewItems(s).length,0);
+  assert.equal(C.acceptSenseReview(s),0);
+});
+
+test('graph mapping and token markers survive sanitize round trip',()=>{
+  const {s,item}=graphState({graph_uid:'word:1:sense:1',graph_confidence:'low',graph_reason:'拿不准'});
+  const back=C.sanitizeState(C.backupObject(s));
+  const restored=back.learning.find(x=>x.id===item.id);
+  assert.equal(restored.graphMapping.uid,'word:1:sense:1');
+  assert.equal(restored.graphMapping.origin,'ai-selected');
+  assert.equal(restored.graphMapping.confidence,'low');
+  assert.equal(restored.graphMapping.reason,'拿不准');
+  assert.equal(restored.graphMapping.reviewStatus,'pending');
+  assert.deepEqual(restored.graphMapping.candidates.map(c=>c.uid),['word:1:sense:1','word:1:sense:2']);
+  const token=back.materials[0].analysis.sentences[0].tokens.find(x=>x.lemma==='写真');
+  assert.equal(token.graphUid,'word:1:sense:1');
+  assert.equal(token.graphSelection,'ai-selected');assert.equal(token.graphReview,'pending');
+  assert.deepEqual(token.graphCandidates.map(c=>c.uid),['word:1:sense:1','word:1:sense:2']);
+  assert.deepEqual(C.senseReviewItems(back).map(x=>x.id),[item.id]);
 });

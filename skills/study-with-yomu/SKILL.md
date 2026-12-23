@@ -29,7 +29,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### 图谱词表与 UID 锁（网页端）
 
-- 网页端设置页可填 Turso 只读 token（仅存浏览器 localStorage，不进档案/备份/同步）。导入文章生成讲解前，网页端查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek；tokens 必须原样返回候选中的 `graph_uid`，应用校验三次，仍失败进 audit 待用户终审，不编造 UID、不直接建档。无 token 或查询失败时降级原流程。
+- 网页端设置页可填 Turso 只读 token（仅存浏览器 localStorage，不进档案/备份/同步）。导入文章生成讲解前，网页端查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek；tokens 从候选中选义项原样返回 `graph_uid` 并给 `graph_confidence`/`graph_reason`；默认接受 AI 选择不阻塞阅读，低置信标 ai-selected 待回顾，缺失/编造/defer 兜底第一个候选同样待回顾。回顾入口：网页端集中审阅 panel 与词卡标记（理由+candidates 一键替换，替换标 user-edited 且不被 AI 覆盖），或 CLI `Y sense-review` 列待回顾、`Y sense-accept [ID]` 接受（省略=全部）、`Y sense-replace ID UID` 一键替换。无 token 或查询失败时降级原流程。
 - 条目身份以图谱 UID 判定同一义项，`graphMapping.uid` 随档案保存；释义本身不改，讲解只能 minimal 改编；中文释义锁定，用户可改并标用户编辑。
 - v2 评分引擎是唯一推荐引擎：prepare-news/newsPlan、复习队列、网页端复现目标（weak_words）、connections 排序、输出练习候选全部用同一 v2 Memory 模型评分；旧加分评分只作无图谱信号时回退。图谱推荐（graph recommend）是选材与复现的最高优先级、非强制：按 v2 图谱 Memory 模型排序（状态映射假设 hypothesis-2：三档状态→mastery/confidence/half-life，回忆概率随时间衰减，答对/答错以 BKT 更新 mastery 并伸缩 half-life；近期错题与到期复习并入同一评分，义项以 UID 对齐）、词频语域（newspaper/wikipedia/web/subtitles）与已有 connections。回忆概率是假设模型输出，不是实测预测，不得据此宣称遗忘或自动改状态；材料自然性、兴趣、难度与事实可覆盖推荐，不得为凑词改动事实或硬塞。网页端设置页测试查询会列出当前图谱推荐；分析/聊天的额外复现词（weak_words）也按图谱推荐排序。无 token、查询失败或无 UID 条目时降级原逻辑，audit 规则不变。
 

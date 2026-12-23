@@ -4,3 +4,32 @@
 .passage-line-break{white-space:pre-wrap;line-height:1.1;font-size:var(--jp-size);color:inherit}
 
 .field label.checkbox-row{display:flex;align-items:flex-start;gap:8px;font-size:11px;font-weight:400}.field label.checkbox-row input{width:16px;height:16px;min-height:16px;flex-shrink:0;padding:0;margin:3px 0 0;accent-color:var(--green)}
+
+/* Defer-review for AI-picked graph senses: violet dotted mark = already in
+   effect, review optional. Distinct from difficult (amber) / needs-review (red). */
+.token.sense-pending{border-bottom:2px dotted #7c6aae;background:linear-gradient(transparent 84%,#efeaf7 84%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.legend-mark.violet{background:#7c6aae}
+.sense-review-panel .panel-heading{margin-bottom:6px}
+.sense-review-group{font-size:13px;margin:18px 0 2px;color:#5d5178}
+.sense-review-item{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.sense-review-item:last-child{border-bottom:0}
+.sense-review-main{flex:1;min-width:0}
+.sense-review-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.sense-review-head strong{font-size:17px;font-weight:550;color:var(--ink)}
+.sense-review-head span[lang="ja"]{font-size:12px;color:var(--muted)}
+.sense-confidence{font-size:10px;padding:2px 8px;border-radius:30px;background:#efeee6;color:#7b8176;white-space:nowrap}
+.sense-confidence.low{background:#efeaf7;color:#5d5178;font-weight:650}
+.sense-confidence.high{background:var(--soft);color:var(--green)}
+.sense-review-current{margin:5px 0 0;font-size:13px;color:#4c5a4e;overflow-wrap:anywhere}
+.sense-review-reason{margin:4px 0 0;font-size:11px;line-height:1.8;color:#8a7fa8;overflow-wrap:anywhere}
+.sense-review-actions{flex-shrink:0;padding-top:2px}
+.sense-candidates{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sense-candidate{border:1px solid #d8cfe8;background:#fbf9fe}
+.sense-candidate:hover{border-color:#7c6aae}
+.sense-mapping{border:1px solid #ddd3ee;background:#f8f5fc;border-radius:10px;padding:12px 14px;margin:12px 0}
+.sense-mapping p{margin:7px 0 0;font-size:12px;line-height:1.8;color:#5d5178}
+.sense-mapping .sense-review-reason{color:#8a7fa8}
+.sense-mapping.edited{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border-color:#dfe6d3;background:#f4f7ee;padding:9px 12px}
+.sense-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:650;padding:3px 10px;border-radius:30px;background:#7c6aae;color:#fff;white-space:nowrap}
+.sense-badge.edited{background:var(--green)}
+@media(max-width:640px){.sense-review-item{flex-direction:column;gap:10px}.sense-review-actions{padding-top:0}}

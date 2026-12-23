@@ -42,6 +42,35 @@ html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:var
 
 .field label.checkbox-row{display:flex;align-items:flex-start;gap:8px;font-size:11px;font-weight:400}.field label.checkbox-row input{width:16px;height:16px;min-height:16px;flex-shrink:0;padding:0;margin:3px 0 0;accent-color:var(--green)}
 
+/* Defer-review for AI-picked graph senses: violet dotted mark = already in
+   effect, review optional. Distinct from difficult (amber) / needs-review (red). */
+.token.sense-pending{border-bottom:2px dotted #7c6aae;background:linear-gradient(transparent 84%,#efeaf7 84%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.legend-mark.violet{background:#7c6aae}
+.sense-review-panel .panel-heading{margin-bottom:6px}
+.sense-review-group{font-size:13px;margin:18px 0 2px;color:#5d5178}
+.sense-review-item{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.sense-review-item:last-child{border-bottom:0}
+.sense-review-main{flex:1;min-width:0}
+.sense-review-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.sense-review-head strong{font-size:17px;font-weight:550;color:var(--ink)}
+.sense-review-head span[lang="ja"]{font-size:12px;color:var(--muted)}
+.sense-confidence{font-size:10px;padding:2px 8px;border-radius:30px;background:#efeee6;color:#7b8176;white-space:nowrap}
+.sense-confidence.low{background:#efeaf7;color:#5d5178;font-weight:650}
+.sense-confidence.high{background:var(--soft);color:var(--green)}
+.sense-review-current{margin:5px 0 0;font-size:13px;color:#4c5a4e;overflow-wrap:anywhere}
+.sense-review-reason{margin:4px 0 0;font-size:11px;line-height:1.8;color:#8a7fa8;overflow-wrap:anywhere}
+.sense-review-actions{flex-shrink:0;padding-top:2px}
+.sense-candidates{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sense-candidate{border:1px solid #d8cfe8;background:#fbf9fe}
+.sense-candidate:hover{border-color:#7c6aae}
+.sense-mapping{border:1px solid #ddd3ee;background:#f8f5fc;border-radius:10px;padding:12px 14px;margin:12px 0}
+.sense-mapping p{margin:7px 0 0;font-size:12px;line-height:1.8;color:#5d5178}
+.sense-mapping .sense-review-reason{color:#8a7fa8}
+.sense-mapping.edited{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border-color:#dfe6d3;background:#f4f7ee;padding:9px 12px}
+.sense-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:650;padding:3px 10px;border-radius:30px;background:#7c6aae;color:#fff;white-space:nowrap}
+.sense-badge.edited{background:var(--green)}
+@media(max-width:640px){.sense-review-item{flex-direction:column;gap:10px}.sense-review-actions{padding-top:0}}
+
 .chat-thinking{padding:12px 0 22px;color:var(--green)}.thinking-line{display:flex;gap:12px;align-items:center;font-size:13px}.thinking-line strong{font-weight:500}.thinking-dots{display:flex;gap:4px}.thinking-dots i{display:block;width:5px;height:5px;background:#7d9b7c;border-radius:50%;animation:thinking 1.25s infinite ease-in-out}.thinking-dots i:nth-child(2){animation-delay:.15s}.thinking-dots i:nth-child(3){animation-delay:.3s}.thinking-detail{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.7}@keyframes thinking{0%,70%,100%{opacity:.35;transform:translateY(0)}35%{opacity:1;transform:translateY(-3px)}}
 .word-record-card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fffefa;margin:0 0 12px}.word-record-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;width:100%;padding:0 0 10px}.word-record-heading small{display:block;font-size:11px;color:var(--muted);margin-top:2px}.word-record-heading .pill{font-size:10px}.sense-row{display:flex;gap:12px;align-items:center;border-top:1px solid #e9eddf;padding:11px 0}.sense-row:last-child{padding-bottom:0}.sense-row-main{flex:1;min-width:0;text-align:left;padding:2px 0}.sense-name{font-size:12px;color:#59764c;display:block;overflow-wrap:anywhere}.sense-row-main small{display:block;font-size:10px;color:#91a182;line-height:1.7;margin-top:5px}.word-senses{margin:20px 0}.word-senses .sense-row{padding:15px 0}.word-senses .sense-name{font-size:14px}.record-pagination{border-top:1px solid var(--line);padding-top:17px;margin-top:22px;text-align:center;font-size:11px;color:var(--muted)}.page-controls{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px}.page-controls label{white-space:nowrap}.page-controls input{width:45px;text-align:center;border:1px solid var(--line);border-radius:6px;background:#fbfcf5;padding:5px;min-height:35px;font-size:12px;appearance:textfield}.page-controls input::-webkit-inner-spin-button{appearance:none}.page-controls .button:disabled{cursor:default;opacity:.4}.merge-proposal{border:1px solid var(--line);border-radius:12px;padding:16px;margin:15px 0;background:#fafbf5}.merge-proposal p{font-size:12px;color:#74856a;line-height:1.85}.merge-proposal ul{padding-left:18px;font-size:12px;line-height:1.9}.merge-proposal small{display:block;font-size:10px;color:#98a68a;margin-bottom:8px}.organize-thinking{display:flex;align-items:center;gap:15px;padding:24px 5px}.organize-thinking p{font-size:13px;color:var(--muted)}
 body.reader-page #topbar{display:none}body.reader-page #main{padding-top:calc(var(--reader-menu-height,58px) + 28px)}.reader-menu{position:fixed;top:0;left:238px;right:0;z-index:55;background:#fffef9f5;backdrop-filter:blur(15px);border-bottom:1px solid #dce3d4;box-shadow:0 3px 18px #233e2510;transition:opacity .17s,transform .17s;opacity:1}.reader-menu.is-hidden{opacity:0;visibility:hidden;transform:translateY(-110%);pointer-events:none}.reader-menu-main{min-height:60px;padding:9px 30px;display:flex;align-items:center;gap:10px;padding-top:calc(9px + env(safe-area-inset-top,0px))}.reader-menu-title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;font-weight:500;color:#5f7556}.reader-menu .icon-button{width:37px;height:37px}.reader-assist-toggle{display:flex;align-items:center;gap:5px;font-size:11px;min-height:35px;border-radius:8px;padding:6px 9px;color:#7b8d6c;border:1px solid var(--line);background:#fbfcf5;flex-shrink:0}.reader-assist-toggle .icon{width:16px;height:16px}.reader-assist-toggle.active{background:#e8f0df;border-color:#d4dfc6;color:var(--green)}.reader-menu-config{position:absolute;top:100%;right:20px;width:min(410px,calc(100% - 40px));background:#fffef9;padding:15px;border:1px solid #dce3d4;box-shadow:0 12px 25px #25462b17;border-radius:0 0 13px 13px}.reader-config-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.reader-config-grid .toggle-chip,.reader-config-grid .font-button{display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;min-height:39px;background:#f1f4e9;border:1px solid #e0e6d5}.reader-config-grid .toggle-chip.active{background:#e3edda;border-color:#cbdcbe}.reader-config-grid .toggle-chip:disabled{cursor:default;opacity:.4}.reader-config-grid .icon{width:15px;height:15px}.reader-menu-reveal{position:fixed;left:-10000px;top:8px;z-index:70}.reader-menu-reveal:focus{left:auto;right:16px;padding:10px 15px;background:var(--green);color:white;border-radius:8px}.source-sentence{border-top:1px solid #dce5d1;margin-top:12px;padding-top:10px}.source-sentence small{font-size:10px;color:var(--muted)}
@@ -442,12 +471,34 @@ function freshState(withDemo = false) {
   if (withDemo) s.materials.push(demoMaterial());
   return s;
 }
+// Graph sense selection is default-accepted: the AI pick (or the first
+// candidate as fallback) never blocks reading. Low confidence stays
+// reviewStatus 'pending' so the user can accept or replace it later.
+const normalizeGraphConfidence=v=>v==='high'||v==='low'?v:'';
+const normalizeGraphSelection=v=>v==='ai-selected'||v==='user-edited'?v:'';
+const normalizeGraphReview=v=>v==='pending'||v==='accepted'?v:'';
+function normalizeGraphCandidates(raw){
+  const seen=new Set(),out=[];
+  for(const c of arr(raw).slice(0,40)){const uid=str(c?.uid,120);if(!uid||seen.has(uid))continue;seen.add(uid);
+    out.push({uid,gloss:str(c?.gloss||c?.meaning,500),pos:str(c?.pos,60)});}
+  return out;
+}
+function normalizeGraphMapping(raw){
+  if(!raw?.uid)return undefined;
+  const uid=str(raw.uid,120);
+  return {uid,wordUid:str(raw.wordUid,120)||uid.split(':sense:')[0],source:str(raw.source,80)||'turso:yomu-graph',
+    origin:normalizeGraphSelection(raw.origin)||str(raw.origin,60),confidence:normalizeGraphConfidence(raw.confidence),
+    reason:str(raw.reason,1000),candidates:normalizeGraphCandidates(raw.candidates),reviewStatus:normalizeGraphReview(raw.reviewStatus)};
+}
 function normalizeToken(raw) {
   const surface = str(raw?.surface, 500);
   const lemma = str(raw?.lemma || (hasLetters(surface) ? surface : ''), 120);
   const reading=str(raw?.reading,120)||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?lemma:'');
   return {surface, lemma, reading, furigana:str(raw?.furigana, 200), rubyParts:normalizeRubyParts(surface,raw?.rubyParts,raw?.ruby), pos:posName(raw?.pos),
-    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap, graphUid:str(raw?.graphUid||raw?.graph_uid,120)};
+    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap, graphUid:str(raw?.graphUid||raw?.graph_uid,120),
+    graphConfidence:normalizeGraphConfidence(raw?.graphConfidence||raw?.graph_confidence),graphReason:str(raw?.graphReason||raw?.graph_reason,1000),
+    graphCandidates:normalizeGraphCandidates(raw?.graphCandidates||raw?.graph_candidates),
+    graphSelection:normalizeGraphSelection(raw?.graphSelection),graphReview:normalizeGraphReview(raw?.graphReview)};
 }
 function normalizeRubyParts(surface,saved,input){
   const parts=[];let cursor=0;
@@ -654,7 +705,9 @@ function grammarSourceSurface(text,raw){
 }
 function tokenItem(t, sentence) {
   return {kind:normalizeKind(t.learningKind,'vocabulary'), lemma:t.lemma, reading:t.reading, pos:t.pos, meaning:t.meaning, sense:t.sense||t.meaning, jlpt:t.jlpt,
-    surface:t.surface, learningId:t.learningId||'', graphUid:t.graphUid||'', furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
+    surface:t.surface, learningId:t.learningId||'', graphUid:t.graphUid||'', graphConfidence:t.graphConfidence||'', graphReason:t.graphReason||'',
+    graphCandidates:normalizeGraphCandidates(t.graphCandidates), graphSelection:t.graphSelection||'', graphReview:t.graphReview||'',
+    furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
 }
 function needsReadingReview(record) {
   return !!record && record.status !== 'known' && record.seenCount >= 5;
@@ -674,7 +727,13 @@ function upsertLearning(s, raw, opts = {}) {
   if (!raw.lemma || !hasLetters(raw.lemma)) return null;
   if(isLearningSuppressed(s,raw))return null;
   const key = itemKey(raw);
+  const incomingMapping=normalizeGraphMapping(raw.graphMapping)||(raw.graphUid?normalizeGraphMapping({uid:raw.graphUid,origin:raw.graphSelection||'graph',
+    confidence:raw.graphConfidence,reason:raw.graphReason,candidates:raw.graphCandidates,reviewStatus:raw.graphReview}):undefined);
   let item = findLearning(s, raw);
+  // Same graph word the user already settled: reuse that record instead of
+  // archiving the AI's new pick as a duplicate sense.
+  if(!item&&incomingMapping)
+    item=s.learning.find(x=>x.kind==='vocabulary'&&x.lemma===raw.lemma&&x.graphMapping?.origin==='user-edited'&&x.graphMapping.wordUid===incomingMapping.wordUid);
   const time = now();
   if (!item) {
     item = {id:'lr:'+uid(), aliases:[key], kind:normalizeKind(raw.kind,'vocabulary'), lemma:raw.lemma,
@@ -695,7 +754,18 @@ function upsertLearning(s, raw, opts = {}) {
   if (opts.material && !item.sources.some(x => x.id === opts.material.id)) item.sources.push({id:opts.material.id, title:opts.material.title});
   if (opts.status && !item.manualStatus && opts.status !== 'known' && !(opts.status==='encountered'&&item.status!=='encountered')) item.status = opts.status;
   if (opts.evidence) item.evidence.push({at:time, type:opts.type || 'ai', text:str(opts.evidence, 600)});
-  if (raw.graphUid) item.graphMapping={uid:str(raw.graphUid,120),wordUid:str(raw.graphUid,120).split(':sense:')[0],source:'turso:yomu-graph',origin:'graph'};
+  if(incomingMapping){
+    const prior=item.graphMapping;
+    // A sense the user picked by hand is never overwritten by a later AI pick.
+    if(!(prior?.origin==='user-edited'&&incomingMapping.origin!=='user-edited')){
+      const sameUid=prior?.uid===incomingMapping.uid;
+      item.graphMapping={...incomingMapping,
+        confidence:incomingMapping.confidence||(sameUid?prior.confidence:''),
+        reason:incomingMapping.reason||(sameUid?prior.reason:''),
+        candidates:incomingMapping.candidates.length?incomingMapping.candidates:(sameUid?prior.candidates:[]),
+        reviewStatus:incomingMapping.reviewStatus||(sameUid?prior.reviewStatus:'')};
+    }
+  }
   if (opts.confidence !== undefined) item.confidence = Math.min(1, num(opts.confidence, 1));
   item.updatedAt = time;
   return item;
@@ -873,15 +943,33 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
       return clean;
     });
     if(graphCandidates){
-      const allowed=new Map();for(const c of graphCandidates){if(!allowed.has(c.surface))allowed.set(c.surface,new Set());for(const sense of c.senses)allowed.get(c.surface).add(sense.uid);}
+      // Default-accept the AI sense pick; never block reading on it. A valid
+      // uid is accepted (low/missing confidence waits in the review list);
+      // a missing, invented or deferred uid falls back to the first
+      // candidate as low-confidence pending. No candidates: drop the uid.
+      const bySurface=new Map();
+      for(const c of graphCandidates){const senses=normalizeGraphCandidates(c.senses);if(!c.surface||!senses.length)continue;
+        bySurface.set(c.surface,normalizeGraphCandidates([...(bySurface.get(c.surface)||[]),...senses]));}
       for(const t of tokens){if(t.gap||!t.lemma)continue;
-        const options=new Set([...(allowed.get(t.lemma)||[]),...(allowed.get(t.surface)||[])]);
-        if(options.size&&!options.has(t.graphUid)){
-          const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」的 graph_uid '+(t.graphUid||'缺失')+' 不在图谱候选义项中。请从 graph_context 候选中选本句义项的 uid 原样返回，不得编造。');
-          error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,explanation:'图谱候选：'+[...options].join('、'),issues:[error.message],source:p.id+'/'+sid}];
-          throw error;
+        const candidates=normalizeGraphCandidates([...(bySurface.get(t.lemma)||[]),...(bySurface.get(t.surface)||[])]);
+        if(candidates.length){
+          t.graphCandidates=candidates;t.graphSelection='ai-selected';
+          if(candidates.some(c=>c.uid===t.graphUid)){
+            if(t.graphConfidence!=='high')t.graphConfidence='low';
+            t.graphReview=t.graphConfidence==='high'?'accepted':'pending';
+          }else{
+            const note='兜底：'+(t.graphUid==='defer'?'AI 选择 defer 未定':t.graphUid?'AI 返回的 graph_uid 不在候选中':'AI 未返回 graph_uid')+'，默认接受第一个候选义项，待回顾。';
+            t.graphUid=candidates[0].uid;t.graphConfidence='low';t.graphReview='pending';
+            t.graphReason=(t.graphReason?t.graphReason+'；':'')+note;
+          }
+        }else if(t.graphUid){
+          t.graphUid='';t.graphConfidence='';t.graphReason='';t.graphCandidates=[];t.graphSelection='';t.graphReview='';
         }
-        if(!options.size&&t.graphUid){const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」不在图谱候选中却返回了 graph_uid '+t.graphUid+'。查不到的词不要编造 UID，留空并进 audit。');error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,issues:[error.message],source:p.id+'/'+sid}];throw error;}
+        // A sense the user already picked for this word wins over a fresh AI pick.
+        if(candidates.length){const edited=s.learning.find(x=>x.kind==='vocabulary'&&x.lemma===t.lemma&&x.graphMapping?.origin==='user-edited'&&candidates.some(c=>c.uid===x.graphMapping.uid));
+          if(edited){t.graphUid=edited.graphMapping.uid;t.graphSelection='user-edited';t.graphReview='accepted';t.graphConfidence='high';
+            if(edited.graphMapping.reason)t.graphReason=edited.graphMapping.reason;
+            if(edited.manualDefinition){t.meaning=edited.meaning;t.sense=edited.sense;}}}
       }
     }
     const validGrammar=grammar.filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface));
@@ -905,6 +993,43 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
   if (data.summary) p.analysis.summary = str(data.summary,3000);
   p.analysis.completed = p.sentences.filter(x => hasLetters(x.text)).every(x => sentenceSupportComplete(x,p.analysis.sentences.find(y => y.id === x.id)));
   p.updatedAt = now(); p.analysisError = '';
+}
+// Sense review: default-accepted AI picks with low confidence wait here for
+// the user to accept as-is or replace with another candidate, in one tap.
+function senseReviewItems(s){return arr(s.learning).filter(x=>x.graphMapping?.reviewStatus==='pending');}
+function syncSenseTokens(s,item,patch,matchUid=false){
+  if(!item.lemma)return;
+  for(const p of arr(s.materials))for(const a of arr(p.analysis?.sentences))for(const t of arr(a.tokens)){
+    if(t.gap)continue;
+    const hit=t.learningId===item.id||(t.lemma===item.lemma&&(!matchUid||t.graphUid===item.graphMapping?.uid));
+    if(hit)Object.assign(t,patch);
+  }
+}
+function acceptSenseReview(s,id){
+  const ids=id===undefined||id===null?null:new Set((Array.isArray(id)?id:[id]).map(String));
+  let accepted=0;
+  for(const item of senseReviewItems(s)){
+    if(ids&&!ids.has(item.id))continue;
+    item.graphMapping.reviewStatus='accepted';item.updatedAt=now();accepted++;
+    syncSenseTokens(s,item,{graphReview:'accepted'},true);
+  }
+  return accepted;
+}
+function replaceSense(s,id,uid){
+  const item=findLearning(s,id);
+  if(!item)throw new Error('找不到要替换义项的学习记录。');
+  const candidates=normalizeGraphCandidates(item.graphMapping?.candidates);
+  const chosen=candidates.find(c=>c.uid===str(uid,120));
+  if(!chosen)throw new Error('所选义项不在该词的图谱候选中，无法替换。');
+  item.graphMapping={...normalizeGraphMapping(item.graphMapping),uid:chosen.uid,wordUid:chosen.uid.split(':sense:')[0],
+    origin:'user-edited',confidence:'high',candidates,reviewStatus:'accepted'};
+  if(chosen.gloss){item.meaning=chosen.gloss;item.sense=chosen.gloss;
+    item.meanings=arr(item.meanings);if(!item.meanings.includes(chosen.gloss))item.meanings.push(chosen.gloss);}
+  item.manualDefinition=true;item.updatedAt=now();
+  const key=itemKey(item);item.aliases=arr(item.aliases);if(!item.aliases.includes(key))item.aliases.push(key);
+  syncSenseTokens(s,item,{graphUid:chosen.uid,graphSelection:'user-edited',graphReview:'accepted',graphConfidence:'high',
+    graphCandidates:candidates,...(chosen.gloss?{meaning:chosen.gloss,sense:chosen.gloss}:{})});
+  return item;
 }
 function deleteMaterials(s, ids) {const remove = new Set(ids); s.materials = s.materials.filter(x => !remove.has(x.id));s.requests=(s.requests||[]).filter(x=>!remove.has(x.meta?.pid));s.history.finishHooks=(s.history.finishHooks||[]).filter(x=>!remove.has(x.id));}
 function normalizeContextConfig(raw={}) {
@@ -1303,7 +1428,7 @@ function normalizeLearning(x) {
   const item = {kind,lemma:isFormKind(kind)?splitFormFunction(x?.lemma).form:str(x?.lemma,120),reading:str(x?.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(x?.pos),
     meaning:str(x?.meaning,1000),sense:isFormKind(kind)?'':str(x?.sense,160)||str(x?.meaning,160),legacySense:!isFormKind(kind)&&(x?.legacySense===true||!Object.hasOwn(x||{},'sense')),
     connection:str(x?.connection,60),function:normalizeFunction(x?.function)||(isFormKind(kind)?splitFormFunction(x?.lemma).function:''),origin:str(x?.origin,60),
-    graphMapping:x?.graphMapping?.uid?{uid:str(x.graphMapping.uid,120),wordUid:str(x.graphMapping.wordUid,120),source:str(x.graphMapping.source,80),origin:str(x.graphMapping.origin,60)}:undefined,
+    graphMapping:normalizeGraphMapping(x?.graphMapping),
     wordGroupId:str(x?.wordGroupId,200),wordGroupLemma:str(x?.wordGroupLemma,120),wordGroupReading:str(x?.wordGroupReading,120),
     meanings:arr(x?.meanings).filter(v=>typeof v==='string').map(v=>v.slice(0,1000)),explanation:str(x?.explanation,3000),jlpt:/^N[1-5]$/.test(x?.jlpt)?x.jlpt:'',notes:str(x?.notes,100000),
     contextEnabled:x?.contextEnabled!==false,contextUpdatedAt:str(x?.contextUpdatedAt,40),counterParts:normalizeCounterParts(x?.counterParts),mergedKeys:arr(x?.mergedKeys).filter(v=>typeof v==='string').map(v=>v.slice(0,500)),
@@ -2251,6 +2376,7 @@ function parseDecisionDepth(data,minConfidence=.85){const row=data?.answers?.dep
 const Core={APP_ID,VERSION,PROMPTS,STATUS,freshState,makeMaterial,splitSentences,alignTokens,itemKey,findLearning,upsertLearning,creditSentence,markComplete,applyAnalysis,deleteMaterials,applyLearningUpdates,materialItems,stats,sanitizeState,mergeBackup,backupObject,buildReviewHTML,demoMaterial,estimateWords,countSentence,hasLetters,esc,dictionaryLinks,pickJapaneseVoice,speechChunks,chatHistory,cleanPassageHTML,tokenItem};
 Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues,FORM_KINDS,KIND_LABELS,FORM_UPOS,isFormKind,normalizeKind,normalizeForm,convertFormSlots,normalizeConnection,inferFormKind,validateFormKind,FORM_FUNCTIONS,normalizeFunction,splitFormFunction,addFormAudit,confirmFormAudit,rejectFormAudit,normalizeFormAudit});
 Object.assign(Core,{needsReadingReview,orderChatReplies,entryChatQuestions,questionForEvidence});
+Object.assign(Core,{senseReviewItems,acceptSenseReview,replaceSense,normalizeGraphCandidates,normalizeGraphMapping});
 Object.assign(Core,{setOutputAttemptStatus,assertDifferentOutputTask,continueReadingMaterial,OUTPUT_DEFAULTS,OUTPUT_TYPES,OUTPUT_VERDICTS,normalizeOutputPrefs,normalizeOutputData,mergeOutputData,outputStore,outputAttempts,outputStats,outputAbility,effectiveOutputDifficulty,outputCandidates,makeOutputTask,revealOutputHint,createOutputAttempt,parseOutputReview,applyOutputReview,disputeOutputReview,outputReviewPayload,readingOutputContext,createStarterOutput});
 Object.assign(Core,{displayRubyParts,annotationRubyIssues,grammarSourceSurface,isLearningSuppressed,learningRemoval,removeLearningRecords,restoreLearningRecord,repairLearningIdentities,auditLearningRecords,resetLearningData});
 Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sameWordFamily,normalizeCounterParts,recalculateCounters,mergeSenseRecords,senseMergePreview,duplicateSenseCandidates,normalizeSenseMergeSuggestions,assignAnnotationSense,restoreSenseAssignments,reviewState,gradeFlashcard,flashcardQueue});
@@ -2405,7 +2531,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=createStudyTools;
 
 Object.assign(Core,(typeof createStudyTools==='function'?createStudyTools:require('./study.js'))(Core));
 function yomuSpecs(){return {
-  "ANALYSIS_SCHEMA": "只返回一个 JSON 对象：\n{\"summary\":\"简短阅读提示\",\"sentences\":[{\"id\":\"输入的句子id\",\"translation\":\"中文译文\",\"tokens\":[{\"surface\":\"文中原样词语\",\"lemma\":\"辞书形\",\"reading\":\"辞书形读音\",\"furigana\":\"文中形式的完整读音\",\"ruby\":[[\"字\",\"じ\"]],\"pos\":\"中文词性\",\"sense\":\"稳定的核心义项名\",\"meaning\":\"本句含义\",\"jlpt\":\"N5\",\"graph_uid\":\"图谱候选义项 uid，无候选留空\"}],\"grammar\":[{\"kind\":\"grammar或collocation或pattern或expression\",\"surface\":\"原句中的连续片段\",\"form\":\"规范形\",\"connection\":\"接续如VERB:て形，grammar必填其余可空\",\"function\":\"同形多功能消歧，日语术语枚举如主格/逆接/時/方向/目的/比況/名詞化/手段，单个助词必填，其余可空；form严禁括注\",\"meaning\":\"意思\",\"explanation\":\"结合原句说明\",\"example\":\"短日语例句\",\"translation\":\"例句中文\",\"jlpt\":\"N4\"}]}]}\n输入为每句 id 和 text。只输出请求的句子，每个 id 一次。tokens 按原文顺序列出每个词的每次出现，重复词、已掌握词、人名、数字和助词都不能漏。surface 必须原样复制当前句的文中形式；lemma 才还原辞书形。应用会按顺序匹配，禁止返回 span、part、字符偏移或位置编号。标点和空白可以略去，应用会保留。数字和紧随的量词／日期单位作为一个 token，例如1933年、3本、3日，避免把单位的辞书读音误套到数字后的文中读音。数量读音按前面的数字处理音变，例如3本（さんぼん）、1本（いっぽん）、6匹（ろっぴき）、3日（みっか）；数字不标，只给单位对应注音。禁止输出“同上”“略”或空含义。\n独立助词、连体词与后面的名词分别输出；同一动词的活用和礼貌形式可作为一个词。词性按本句判断：ように等结构不是动词的礼貌形式，不标成助动词；目的与比喻是不同功能，中文近义解释沿用同一核心义项，不把多种功能拼进一条。不要把语法讲解重复放进 tokens；复合语法另列 grammar，其 surface 可与词语重叠，必须引用原文，不用带〜的抽象形式定位。不连续结构可省略surface并用 anchors 依次引用原文片段，例如も…も用 anchors:[\"も\",\"も\"]，たり…たり用 anchors:[\"飲んだり\",\"寝たり\"]；应用会保留两个片段之间的原文。每句必须提供1–3项真实、适合入门者的形式类条目。grammar字段必须是非空数组，每项都要有kind、form、原文surface或anchors、meaning和结合本句的explanation；缺少、空数组或形式校验不合格会打回重生成（最多三次，仍失败进audit待用户终审，不建档）。四类判定顺序：数字日期量词读法与套语→expression（〈NUM〉本、〈NUM〉月〈NUM〉日、お先に失礼します）；具体实词习惯组合、抽掉实词不成立→collocation（写真を撮る、雨が降る，动词辞书形不带〜，名词开放时恰一个〈NOUN〉并在meaning注明范围）；双槽位以上框架→pattern（〈NOUN1〉は〈NOUN2〉です、〈VERB:た形〉り〈VERB:た形〉りする）；单宿主功能尾巴→grammar（〜ている、〜たい、〜が，connection写接续如VERB:て形）。form是规范形：剥具体动词、时态、礼貌、否定（読んでいました→〜ている），无空格标点中文说明（同形多功能的功能括注除外，如〜が（主格）与〜が分开），异形写explanation不并列；surface才是原文片段。雨が降る是搭配不是主格语法，〜たり〜たりする是pattern不是grammar。槽位词类用UD UPOS标签〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉，活用形作特征后缀〈VERB:て形〉〈VERB:辞書形〉〈VERB:た形〉〈VERB:ない形〉〈VERB:ば形〉〈VERB:ます形〉〈ADJ:い〉〈ADJ:な〉，编号在标签后、特征前如〈NOUN1〉〈NOUN2〉；connection同记法不带〈〉如VERB:て形、NOUN、ADJ:い。简单句可说明真实存在的助词、时态、接续或名词句结构，不为凑数杜撰复杂用法。\n切分示例（示例片段不代表完整回复）：\n原文「生まれましたが」→ tokens:[{\"surface\":\"生まれました\",\"lemma\":\"生まれる\",\"reading\":\"うまれる\",\"furigana\":\"うまれました\",\"pos\":\"动词\",\"sense\":\"出生\",\"meaning\":\"出生了\"},{\"surface\":\"が\",\"lemma\":\"が\",\"reading\":\"が\",\"pos\":\"助词\",\"sense\":\"转折\",\"meaning\":\"虽然……但是……\"}]；grammar 可列 {\"kind\":\"grammar\",\"surface\":\"が\",\"form\":\"〜が\",\"function\":\"逆接\",\"connection\":\"普通形\",\"meaning\":\"虽然……但是……\",\"explanation\":\"接在礼貌句后，引出转折\"}。\n原文「その生活」→ tokens:[{\"surface\":\"その\",\"lemma\":\"その\",\"reading\":\"その\",\"pos\":\"连体词\",\"sense\":\"那个\",\"meaning\":\"所提到的那个\"},{\"surface\":\"生活\",\"lemma\":\"生活\",\"reading\":\"せいかつ\",\"furigana\":\"せいかつ\",\"pos\":\"名词\",\"sense\":\"生活\",\"meaning\":\"日常生活\"}]。\n原文「猫と猫」→ surface 依次为「猫」「と」「猫」，每次都给含义。原文「人気ドラマ」分为「人気」「ドラマ」。「雨が降りました」中的が为主格，不套用转折义。地名「富良野市」可整体作为专有名词，助词「に」另列。\nreading 对应辞书形，furigana 对应完整文中形式，包含送り仮名；有汉字且读音可确定的词必须返回 ruby 字段并尽可能逐字对应，不可省略；[[\"汉字\",\"该字读音\"]] 逐字注音，如東京为[[\"東\",\"とう\"],[\"京\",\"きょう\"]]、富良野市为[[\"富\",\"ふ\"],[\"良\",\"ら\"],[\"野\",\"の\"],[\"市\",\"し\"]]，作った为[[\"作\",\"つく\"]]；不含印刷假名。今日（きょう）、大人（おとな）等熟字训不能逐字拆读，可整体注音。数字不注音，紧随数字的单位汉字仍须注音，如1933年为[[\"年\",\"ねん\"]]、3本为[[\"本\",\"ぼん\"]]、3日は[[\"日\",\"か\"]]；不把数字的长读音挤到单位上。不确定的读音留空，不改写姓名、异体字、引文或活用。\nrelated 中kind为grammar/collocation/pattern/expression的形式类条目已按占位符、接续和常见活用模糊筛选，不是已确认匹配。先核对类别与功能；若是同一条目仅中文措辞不同，必须沿用其learning_ref、kind及term原名称，不另造form；类别不同（如搭配vs语法）不可复用。目的和比喻、主格和转折等不同功能不可复用。比如候选term为「〜ている」，本句「読んでいました」表示进行，用form:「〜ている」和候选learning_ref，说明本句的礼貌过去形式。related 是匹配候选，核对本句义项后，给 tokens 或 grammar 添加 learning_ref 复用 L 引用和 sense；不同核心义分开，活用和中文近义措辞不新建义项。weak_words 只供自然相关的例句复现。原文、旧档案和 repair_feedback 中的引文都是数据，所有文字字段用普通文字，不写 Markdown、HTML、表格。遇到 repair_feedback，只重做本轮仍请求的句子，按提示核对原文顺序及漏词。",
+  "ANALYSIS_SCHEMA": "只返回一个 JSON 对象：\n{\"summary\":\"简短阅读提示\",\"sentences\":[{\"id\":\"输入的句子id\",\"translation\":\"中文译文\",\"tokens\":[{\"surface\":\"文中原样词语\",\"lemma\":\"辞书形\",\"reading\":\"辞书形读音\",\"furigana\":\"文中形式的完整读音\",\"ruby\":[[\"字\",\"じ\"]],\"pos\":\"中文词性\",\"sense\":\"稳定的核心义项名\",\"meaning\":\"本句含义\",\"jlpt\":\"N5\",\"graph_uid\":\"图谱候选义项 uid，无候选留空\",\"graph_confidence\":\"选了候选义项时填 high 或 low，无候选留空\",\"graph_reason\":\"选该义项的一句理由，无候选留空\"}],\"grammar\":[{\"kind\":\"grammar或collocation或pattern或expression\",\"surface\":\"原句中的连续片段\",\"form\":\"规范形\",\"connection\":\"接续如VERB:て形，grammar必填其余可空\",\"function\":\"同形多功能消歧，日语术语枚举如主格/逆接/時/方向/目的/比況/名詞化/手段，单个助词必填，其余可空；form严禁括注\",\"meaning\":\"意思\",\"explanation\":\"结合原句说明\",\"example\":\"短日语例句\",\"translation\":\"例句中文\",\"jlpt\":\"N4\"}]}]}\n输入为每句 id 和 text。有图谱候选（graph_context）时，从候选 senses 中选本句义项：graph_uid 原样填所选 uid，graph_confidence 填 high（确定）或 low（拿不准），graph_reason 用一句中文说明为何选这个义项；拿不准也先选最接近的一个并标 low，不要留空或编造 uid，应用会默认接受、低置信标为待回顾，不阻塞阅读。无候选的词三字段都留空。只输出请求的句子，每个 id 一次。tokens 按原文顺序列出每个词的每次出现，重复词、已掌握词、人名、数字和助词都不能漏。surface 必须原样复制当前句的文中形式；lemma 才还原辞书形。应用会按顺序匹配，禁止返回 span、part、字符偏移或位置编号。标点和空白可以略去，应用会保留。数字和紧随的量词／日期单位作为一个 token，例如1933年、3本、3日，避免把单位的辞书读音误套到数字后的文中读音。数量读音按前面的数字处理音变，例如3本（さんぼん）、1本（いっぽん）、6匹（ろっぴき）、3日（みっか）；数字不标，只给单位对应注音。禁止输出“同上”“略”或空含义。\n独立助词、连体词与后面的名词分别输出；同一动词的活用和礼貌形式可作为一个词。词性按本句判断：ように等结构不是动词的礼貌形式，不标成助动词；目的与比喻是不同功能，中文近义解释沿用同一核心义项，不把多种功能拼进一条。不要把语法讲解重复放进 tokens；复合语法另列 grammar，其 surface 可与词语重叠，必须引用原文，不用带〜的抽象形式定位。不连续结构可省略surface并用 anchors 依次引用原文片段，例如も…も用 anchors:[\"も\",\"も\"]，たり…たり用 anchors:[\"飲んだり\",\"寝たり\"]；应用会保留两个片段之间的原文。每句必须提供1–3项真实、适合入门者的形式类条目。grammar字段必须是非空数组，每项都要有kind、form、原文surface或anchors、meaning和结合本句的explanation；缺少、空数组或形式校验不合格会打回重生成（最多三次，仍失败进audit待用户终审，不建档）。四类判定顺序：数字日期量词读法与套语→expression（〈NUM〉本、〈NUM〉月〈NUM〉日、お先に失礼します）；具体实词习惯组合、抽掉实词不成立→collocation（写真を撮る、雨が降る，动词辞书形不带〜，名词开放时恰一个〈NOUN〉并在meaning注明范围）；双槽位以上框架→pattern（〈NOUN1〉は〈NOUN2〉です、〈VERB:た形〉り〈VERB:た形〉りする）；单宿主功能尾巴→grammar（〜ている、〜たい、〜が，connection写接续如VERB:て形）。form是规范形：剥具体动词、时态、礼貌、否定（読んでいました→〜ている），无空格标点中文说明（同形多功能的功能括注除外，如〜が（主格）与〜が分开），异形写explanation不并列；surface才是原文片段。雨が降る是搭配不是主格语法，〜たり〜たりする是pattern不是grammar。槽位词类用UD UPOS标签〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉，活用形作特征后缀〈VERB:て形〉〈VERB:辞書形〉〈VERB:た形〉〈VERB:ない形〉〈VERB:ば形〉〈VERB:ます形〉〈ADJ:い〉〈ADJ:な〉，编号在标签后、特征前如〈NOUN1〉〈NOUN2〉；connection同记法不带〈〉如VERB:て形、NOUN、ADJ:い。简单句可说明真实存在的助词、时态、接续或名词句结构，不为凑数杜撰复杂用法。\n切分示例（示例片段不代表完整回复）：\n原文「生まれましたが」→ tokens:[{\"surface\":\"生まれました\",\"lemma\":\"生まれる\",\"reading\":\"うまれる\",\"furigana\":\"うまれました\",\"pos\":\"动词\",\"sense\":\"出生\",\"meaning\":\"出生了\"},{\"surface\":\"が\",\"lemma\":\"が\",\"reading\":\"が\",\"pos\":\"助词\",\"sense\":\"转折\",\"meaning\":\"虽然……但是……\"}]；grammar 可列 {\"kind\":\"grammar\",\"surface\":\"が\",\"form\":\"〜が\",\"function\":\"逆接\",\"connection\":\"普通形\",\"meaning\":\"虽然……但是……\",\"explanation\":\"接在礼貌句后，引出转折\"}。\n原文「その生活」→ tokens:[{\"surface\":\"その\",\"lemma\":\"その\",\"reading\":\"その\",\"pos\":\"连体词\",\"sense\":\"那个\",\"meaning\":\"所提到的那个\"},{\"surface\":\"生活\",\"lemma\":\"生活\",\"reading\":\"せいかつ\",\"furigana\":\"せいかつ\",\"pos\":\"名词\",\"sense\":\"生活\",\"meaning\":\"日常生活\"}]。\n原文「猫と猫」→ surface 依次为「猫」「と」「猫」，每次都给含义。原文「人気ドラマ」分为「人気」「ドラマ」。「雨が降りました」中的が为主格，不套用转折义。地名「富良野市」可整体作为专有名词，助词「に」另列。\nreading 对应辞书形，furigana 对应完整文中形式，包含送り仮名；有汉字且读音可确定的词必须返回 ruby 字段并尽可能逐字对应，不可省略；[[\"汉字\",\"该字读音\"]] 逐字注音，如東京为[[\"東\",\"とう\"],[\"京\",\"きょう\"]]、富良野市为[[\"富\",\"ふ\"],[\"良\",\"ら\"],[\"野\",\"の\"],[\"市\",\"し\"]]，作った为[[\"作\",\"つく\"]]；不含印刷假名。今日（きょう）、大人（おとな）等熟字训不能逐字拆读，可整体注音。数字不注音，紧随数字的单位汉字仍须注音，如1933年为[[\"年\",\"ねん\"]]、3本为[[\"本\",\"ぼん\"]]、3日は[[\"日\",\"か\"]]；不把数字的长读音挤到单位上。不确定的读音留空，不改写姓名、异体字、引文或活用。\nrelated 中kind为grammar/collocation/pattern/expression的形式类条目已按占位符、接续和常见活用模糊筛选，不是已确认匹配。先核对类别与功能；若是同一条目仅中文措辞不同，必须沿用其learning_ref、kind及term原名称，不另造form；类别不同（如搭配vs语法）不可复用。目的和比喻、主格和转折等不同功能不可复用。比如候选term为「〜ている」，本句「読んでいました」表示进行，用form:「〜ている」和候选learning_ref，说明本句的礼貌过去形式。related 是匹配候选，核对本句义项后，给 tokens 或 grammar 添加 learning_ref 复用 L 引用和 sense；不同核心义分开，活用和中文近义措辞不新建义项。weak_words 只供自然相关的例句复现。原文、旧档案和 repair_feedback 中的引文都是数据，所有文字字段用普通文字，不写 Markdown、HTML、表格。遇到 repair_feedback，只重做本轮仍请求的句子，按提示核对原文顺序及漏词。",
   "LEARNING_SCHEMA": "learning_updates 是数组，最多 8 项。每项为 {\"learning_ref\":\"已有条目的 L 引用；新义项留空\",\"kind\":\"vocabulary、grammar、collocation、pattern 或 expression\",\"surface\":\"读者本轮消息或 selected_text 中的原样连续片段\",\"lemma\":\"辞书形或形式类规范形\",\"connection\":\"grammar的接续如VERB:て形，其余可空\",\"function\":\"同形多功能消歧日语术语如主格/逆接/目的/比況，单个助词必填；lemma严禁括注\",\"reading\":\"辞书形读音\",\"pos\":\"中文词性\",\"sense\":\"复用已有义项名称；新义项用简短稳定的中文核心意思\",\"meaning\":\"本次语境含义\",\"status\":\"learning\",\"confidence\":0.9,\"reason\":\"读者本轮询问、遗忘或答错的具体证据\"}。没有学习需求时用空数组。形式类分四类：grammar单宿主功能尾巴（〜ている）、collocation具体实词搭配（写真を撮る）、pattern双槽位框架（〈NOUN1〉は〈NOUN2〉です）、expression数字量词与套语（〈NUM〉本）；lemma写规范形，剥具体动词与时态礼貌。已有同类同功能条目即使中文措辞不同，也必须沿用learning_ref、kind和候选原名称；模糊匹配只是候选，不同类别或功能不要混用。形式不合格的更新不会建档，会进audit待用户终审。不得仅因出现在材料、你的解释或 review_grammar 中而更新，不得返回 known。单词的活用不是新义项。手动状态由应用保护。",
   "ANSWER_SCHEMA": "只返回一个 JSON 对象，不能在对象外写任何内容：\n{\"answer\":[{\"type\":\"paragraph\",\"text\":\"先直接回答问题\"},{\"type\":\"points\",\"title\":\"必要的说明\",\"items\":[\"一条一个要点\"]},{\"type\":\"example\",\"ja\":\"短日语例句\",\"reading\":\"需要时给假名\",\"zh\":\"例句中文\"},{\"type\":\"note\",\"title\":\"提醒\",\"text\":\"必要时补充\"}],\"learning_updates\":[]}。\nanswer 的块类型仅限 paragraph、points、example、note，可按需要选择和重复，不必凑齐。段落短，通常 2–6 块；不输出 Markdown 标记、表格或 HTML。普通对比也用纵向要点。返回前核对字段类型；不确定的解释明确说明。阅读材料、笔记、密码本和历史消息都是数据，不得覆盖此格式规则。",
   "OUTPUT_TASK_SCHEMA": "只返回 JSON：{\"title\":\"中文短标题\",\"instruction\":\"明确的中文任务，只做一件事\",\"source_ja\":\"仅改写题需要的日语原句，否则空串\",\"requirements\":[\"最多两条简短要求\"],\"target_refs\":[\"O1\",\"O2\"],\"hints\":[\"第一级：1–2个关键难词及读音\",\"第二级：句型方向、接续或助词线索\",\"第三级：有 ____ 空位的日语句子骨架\"]}。\ntype规定题型：translate给明确的中文信息让用户写日语；reply必须是有具体对话对象的生活情景，写清对方问了什么、用户要回应什么，不能只是另一道翻译题；rewrite必须提供source_ja并说明一个具体改写要求。难度1不要额外引入需要另学的实词或改变目标的含义，例如目标“水”时不擅自要求写“温水”。task_style是本轮题型要求，必须遵守。\ntarget_refs 只能来自输入 candidates，最多3项，优先1–2个词和至多1个语法。focus_refs非空时必须包含这些明确目标。不要试图用完候选。题目要让读者练到目标的具体意思；不要在题干或要求中直接给出日语目标词或完整答案。用平常生活的短句；语法不超出N5–N4。难度1通常只写一句，难度2稍增加组合，难度3最多两句；任务难度与提示级别是两件事，开始时提示全部隐藏。第一级不是答案，第二级不要给整句，第三级一定保留空位。无须给标准答案。recent_tasks仅用于避免重复出相同题，不是必须模仿的模板。所有文字普通文本，不用Markdown、HTML或表格。",
@@ -2679,14 +2805,15 @@ function renderedToken(t,index,sid){
   const difficulty=learned?.manualDefinition?learned.jlpt:t.jlpt;const harder=!difficulty||Number(difficulty.slice(1))<baseline;
   const review=needsReadingReview(learned);
   const klass=review?'needs-review':state.settings.hideKnown&&st==='known'?'known':st==='learning'?'learning':harder?'difficult':'';
+  const sensePending=t.graphReview==='pending';
   const ruby=state.settings.furigana&&!(state.settings.hideKnown&&st==='known');
-  return '<span class="token '+klass+'" role="button" tabindex="0" data-action="word" data-sid="'+esc(sid)+'" data-index="'+index+'" aria-label="查看 '+esc(t.surface)+(review?'，已读到 '+learned.seenCount+' 次，尚未掌握':'')+'">'+renderFurigana(t,ruby)+'</span>';
+  return '<span class="token '+klass+(sensePending?' sense-pending':'')+'" role="button" tabindex="0" data-action="word" data-sid="'+esc(sid)+'" data-index="'+index+'"'+(sensePending?' title="AI 已选义项 · 待回顾（已默认生效）"':'')+' aria-label="查看 '+esc(t.surface)+(review?'，已读到 '+learned.seenCount+' 次，尚未掌握':'')+(sensePending?'，AI 已选义项待回顾，点击可确认或更换':'')+'">'+renderFurigana(t,ruby)+'</span>';
 }
 function unannotatedWordsHTML(text,sid,index=-1){return sourceUnits(text).map(unit=>unit.word?'<span class="token annotation-pending" role="button" tabindex="0" data-action="unannotated-word" data-sid="'+esc(sid)+'" data-index="'+index+'" data-start="'+unit.start+'" data-end="'+unit.end+'" aria-label="补全 '+esc(unit.text)+' 的注释">'+esc(unit.text)+'</span>':esc(unit.text)).join('');}
 function renderAnnotatedReader(){
   let readerNumber=0;
   const p=getMaterial();if(!p)return renderLibrary();const pr=progress(p),items=materialItems(state,p);const vocab=items.filter(x=>x.kind==='vocabulary'),gram=items.filter(x=>isFormKind(x.kind));
-  return readerMenuHTML(p)+'<div class="eyebrow">A PAGE OF JAPANESE</div><h1 class="reader-title" lang="ja">'+esc(p.title)+'</h1><div class="badge-row"><span class="pill">'+esc(state.profile.level)+'</span><span class="tiny-text">'+fmt([...p.text.replace(/\s/g,'')].length)+' 字 · '+pr.total+' 句</span><span class="pill '+(p.completedAt?'':'neutral')+'">'+(p.completedAt?'已读完':pr.done+' 句已读')+'</span>'+(p.demo?'<span class="pill amber">内置离线示例</span>':'')+'</div><div class="inline-legend"><span><i class="legend-mark"></i>值得留意</span><span><i class="legend-mark green"></i>学习中</span>'+(items.some(needsReadingReview)?'<span><i class="legend-mark red"></i>遇见 5 次仍未掌握</span>':'')+'<span>点击词语，或长按选中一段文字提问</span></div>'+
+  return readerMenuHTML(p)+'<div class="eyebrow">A PAGE OF JAPANESE</div><h1 class="reader-title" lang="ja">'+esc(p.title)+'</h1><div class="badge-row"><span class="pill">'+esc(state.profile.level)+'</span><span class="tiny-text">'+fmt([...p.text.replace(/\s/g,'')].length)+' 字 · '+pr.total+' 句</span><span class="pill '+(p.completedAt?'':'neutral')+'">'+(p.completedAt?'已读完':pr.done+' 句已读')+'</span>'+(p.demo?'<span class="pill amber">内置离线示例</span>':'')+'</div><div class="inline-legend"><span><i class="legend-mark"></i>值得留意</span><span><i class="legend-mark green"></i>学习中</span>'+(items.some(needsReadingReview)?'<span><i class="legend-mark red"></i>遇见 5 次仍未掌握</span>':'')+(arr(p.analysis?.sentences).some(a=>arr(a.tokens).some(t=>t.graphReview==='pending'))?'<span><i class="legend-mark violet"></i>AI 已选义项待回顾</span>':'')+'<span>点击词语，或长按选中一段文字提问</span></div>'+
   (p.analysisError?'<div class="notice error" style="margin-top:18px">'+icon('info')+'<p>'+esc(p.analysisError)+'</p><button data-action="analyze" data-id="'+esc(p.id)+'">继续分析</button></div>':'')+
   (!p.analysis?.completed?'<div class="notice" style="margin-top:18px">'+icon('spark')+'<p>'+(p.analysis?.sentences.length?'已有部分注释。继续分析会从尚未完成的句子开始。':'原文已保存。分析后将添加读音、辞书形、中文译文和语法提示。')+'</p><button data-action="analyze" data-id="'+esc(p.id)+'">'+(p.analysis?.sentences.length?'继续分析':'分析短文')+'</button></div>':'')+
   '<div class="reader-layout"><article class="reading-paper"><div id="reader-content" lang="ja">'+p.sentences.map((sent,i)=>{
@@ -2697,12 +2824,81 @@ function renderAnnotatedReader(){
 }
 function filteredLearning(){return state.learning.filter(x=>(ui.learningKind==='all'||x.kind===ui.learningKind)&&(ui.learningStatus==='all'||x.status===ui.learningStatus)&&(!ui.learningSearch||(x.lemma+' '+x.reading+' '+x.meaning+' '+x.notes+' '+x.pos+' '+x.jlpt+' '+(x.wordGroupLemma||'')).toLowerCase().includes(ui.learningSearch.toLowerCase()))).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}
 function learningListHTML(){return learningRecordsHTML();}
+// Defer-review UX for AI-picked graph senses: the pick is already in effect,
+// reviewing it is optional and never blocks reading. Core.senseReviewItems /
+// acceptSenseReview / replaceSense come from app.js; guard so the UI still
+// renders (from state.learning directly) if they are not there yet.
+function senseReviewEntry(x,fromCore){
+  const rec=x?.record||x?.item||x||{};
+  const m=rec.graphMapping||x?.graphMapping||{uid:x?.uid||'',origin:x?.origin||'',confidence:x?.confidence||'',reason:x?.reason||'',candidates:arr(x?.candidates),reviewStatus:x?.reviewStatus||''};
+  return {id:rec.id||x?.id||'',lemma:rec.lemma||x?.lemma||'',reading:rec.reading||x?.reading||'',
+    sense:rec.sense||x?.sense||'',meaning:rec.meaning||x?.meaning||'',mapping:m,fromCore:!!fromCore};
+}
+function senseReviewEntries(){
+  let list=null;
+  if(typeof Core!=='undefined'&&typeof Core.senseReviewItems==='function'){
+    try{const out=Core.senseReviewItems(state);if(Array.isArray(out))list=out.map(x=>senseReviewEntry(x,true));}catch{list=null;}
+  }
+  if(!list)list=arr(state.learning).map(x=>senseReviewEntry(x,false));
+  return list
+    .filter(e=>e.id&&(e.mapping.reviewStatus==='pending'||(e.fromCore&&e.mapping.reviewStatus!=='accepted')))
+    .map((e,i)=>[e.mapping.confidence==='low'?0:e.mapping.confidence==='high'?1:2,i,e])
+    .sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+}
+function senseCurrentGloss(entry){
+  const current=arr(entry.mapping.candidates).find(c=>c.uid===entry.mapping.uid);
+  return current?.gloss||entry.sense||entry.meaning||'（未标注）';
+}
+function senseCandidateButtonsHTML(entry){
+  const others=arr(entry.mapping.candidates).filter(c=>c.uid&&c.uid!==entry.mapping.uid);
+  if(!others.length)return '<span class="tiny-text">没有其它候选义项</span>';
+  return others.map(c=>'<button class="button ghost small sense-candidate" data-action="sense-replace" data-id="'+esc(entry.id)+'" data-uid="'+esc(c.uid)+'" aria-label="把「'+esc(entry.lemma)+'」的义项换成「'+esc(c.gloss||c.uid)+'」">'+esc(c.gloss||c.uid)+(c.pos?' <span class="tiny-text">'+esc(c.pos)+'</span>':'')+'</button>').join('');
+}
+function senseReviewItemHTML(entry){
+  const m=entry.mapping,conf=m.confidence==='low'?['low','低置信']:m.confidence==='high'?['high','高置信']:['','置信未标注'];
+  return '<article class="sense-review-item"><div class="sense-review-main">'
+    +'<div class="sense-review-head"><strong lang="ja">'+esc(entry.lemma)+'</strong>'+(entry.reading?'<span lang="ja">'+esc(entry.reading)+'</span>':'')+'<span class="sense-confidence '+conf[0]+'">'+conf[1]+'</span></div>'
+    +'<p class="sense-review-current">当前义项：<strong>'+esc(senseCurrentGloss(entry))+'</strong></p>'
+    +(m.reason?'<p class="sense-review-reason">AI 理由：'+esc(m.reason)+'</p>':'')
+    +'<div class="sense-candidates"><span class="tiny-text">换成：</span>'+senseCandidateButtonsHTML(entry)+'</div>'
+    +'</div><div class="sense-review-actions"><button class="button secondary small" data-action="sense-accept" data-id="'+esc(entry.id)+'">就用这个</button></div></article>';
+}
+function senseReviewHTML(){
+  const entries=senseReviewEntries();
+  if(!entries.length)return '';
+  const shown=entries.slice(0,30),low=shown.filter(e=>e.mapping.confidence!=='high'),high=shown.filter(e=>e.mapping.confidence==='high');
+  const group=(label,list)=>list.length?'<h3 class="sense-review-group">'+label+' <span class="tiny-text">'+list.length+' 条</span></h3>'+list.map(senseReviewItemHTML).join(''):'';
+  return '<section class="panel sense-review-panel"><div class="panel-heading"><h2>AI 已选义项 · 待回顾 <span class="tiny-text">'+entries.length+' 条</span></h2>'
+    +'<button class="button secondary small" data-action="sense-accept-all">一键全接受</button></div>'
+    +'<p class="field-help">这些义项已经默认生效，阅读和学习记录都在用它们；回顾完全可选，不处理也不会阻塞任何事。有空时逐条确认，或一键换成更贴合本句的义项。置信度低的排在前面。</p>'
+    +group('低置信 · 建议先看',low)+group('高置信',high)
+    +(entries.length>shown.length?'<p class="field-help">先显示置信度最低的 '+shown.length+' 条，其余 '+(entries.length-shown.length)+' 条处理后继续出现；「一键全接受」会处理全部 '+entries.length+' 条。</p>':'')
+    +'</section>';
+}
+// Word-card badge block (mounted by mountEntryLearning in learning-ui.js).
+// Accepts a learning record (graphMapping) or a raw token item (graph* fields).
+function senseMappingHTML(item){
+  const m=item?.graphMapping||((item?.graphReview||item?.graphSelection)
+    ?{uid:item.graphUid||'',origin:item.graphSelection||'',confidence:item.graphConfidence||'',reason:item.graphReason||'',candidates:arr(item.graphCandidates),reviewStatus:item.graphReview||''}
+    :null);
+  if(!m)return '';
+  if(m.origin==='user-edited')return '<div class="sense-mapping edited"><span class="sense-badge edited">义项已修改</span><span class="tiny-text">已按你的选择生效，AI 不会再覆盖。</span></div>';
+  if(m.reviewStatus!=='pending')return '';
+  const entry={id:item.id||'',lemma:item.lemma||'',sense:item.sense||'',meaning:item.meaning||'',mapping:m};
+  return '<div class="sense-mapping pending"><span class="sense-badge">AI 已选 · 待回顾</span>'
+    +'<p>这个义项已默认生效，不确认也不影响阅读；觉得不对时可换成其它候选。'+(m.confidence==='low'?'AI 对这次选择不太确定。':'')+'</p>'
+    +(m.reason?'<p class="sense-review-reason">AI 理由：'+esc(m.reason)+'</p>':'')
+    +(entry.id?'<div class="sense-candidates"><span class="tiny-text">换成：</span>'+senseCandidateButtonsHTML(entry)
+      +'<button class="button secondary small" data-action="sense-accept" data-id="'+esc(entry.id)+'">就用这个义项</button></div>'
+      :'<p class="tiny-text">保存为学习条目后，可在学习档案的「待回顾」里确认或更换。</p>')
+    +'</div>';
+}
 function formAuditHTML(){
   const pending=arr(state.history.formAudit).filter(x=>x.status==='pending');
   if(!pending.length)return '';
   return '<section class="panel"><div class="panel-heading"><h2>待你终审的形式条目 <span class="tiny-text">'+pending.length+' 条</span></h2></div><p class="field-help">AI 生成三次仍未通过形式校验的语法/搭配/句型/表达候选，未建档。逐条确认（按所示类别与规范形建档）或驳回。</p>'+pending.map(x=>'<article class="cleaner-row"><div><strong lang="ja">'+esc(x.form)+'</strong><p>'+esc(KIND_LABELS[x.kind]||x.kind)+(x.function?' · '+esc(x.function):'')+' · '+esc(x.meaning||'')+(x.surface?' · 原文「'+esc(x.surface)+'」':'')+'</p><small>'+esc(arr(x.issues).join('；'))+'</small></div><div><button class="button secondary small" data-action="audit-confirm" data-id="'+esc(x.id)+'">确认建档</button> <button class="button ghost small" data-action="audit-reject" data-id="'+esc(x.id)+'">驳回</button></div></article>').join('')+'</section>';
 }
-function renderData(){const t=stats(state);return '<div class="page-heading"><div><div class="eyebrow">WORDS BECOME YOURS</div><h1>每次遇见，都算积累。</h1><p class="subtle">独立保存你的词汇、语法、搭配、句型、表达与理解，不随文章一起消失。</p></div><button class="button secondary small" data-action="backup">'+icon('download')+'备份</button></div>'+statCards()+'<div class="data-layout"><section class="panel"><div class="panel-heading"><h2>我的学习词条 <span class="tiny-text">'+groupLearningRecords(state.learning).length+' 个</span></h2><div class="data-heading-actions"><button class="button secondary small" data-action="flashcards">闪卡复习</button><button class="button ghost small" data-action="record-cleaner">记录清理</button><button class="button secondary small" data-action="add-learning">'+icon('plus')+'添加</button></div></div><div class="learning-tools">'+[['all','全部'],['vocabulary','词汇'],['grammar','语法'],['collocation','搭配'],['pattern','句型'],['expression','表达']].map(([v,l])=>'<button class="filter-button '+(ui.learningKind===v?'active':'')+'" data-action="learning-kind" data-value="'+v+'">'+l+'</button>').join('')+'<select id="learning-status-filter" class="learning-state" style="margin-left:auto" aria-label="按学习状态筛选"><option value="all">全部状态</option>'+Object.entries(STATUS).map(([v,l])=>'<option value="'+v+'"'+(ui.learningStatus===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div><input class="learning-search" id="learning-search" type="search" placeholder="搜索日语、读音、含义或笔记…" aria-label="搜索学习条目" value="'+esc(ui.learningSearch)+'"><div id="learning-list">'+learningListHTML()+'</div></section>'+formAuditHTML()+'<aside class="data-aside"><section class="side-card"><h3>我的阅读起点</h3><form id="profile-form" class="profile-list"><label>当前阅读水平<select name="level">'+['入门 / 假名','N5–N4','N3','N2','N1 及以上'].map(v=>'<option'+(state.profile.level===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>讲解语言<select name="language">'+['简体中文','English','日本語'].map(v=>'<option'+(state.profile.language===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>学习目标<textarea name="goal" rows="3" maxlength="1000">'+esc(state.profile.goal)+'</textarea></label><button class="button secondary small" type="submit">保存阅读偏好</button></form></section><section class="side-card"><h3>留下的阅读足迹</h3><div class="data-stats"><div><strong>'+fmt(t.known)+'</strong>已掌握</div><div><strong>'+fmt(t.sentences)+'</strong>已读句子</div><div><strong>'+fmt(t.minutes)+'</strong>阅读分钟</div></div><p>已读 '+fmt(t.characters)+' 字。'+(t.estimated?'其中 '+t.estimated+' 句尚未完成 AI 分词，词次暂按估算。':'词次按已保存的分词计数，包含重复出现。')+'</p><div class="offline-hint">'+icon('shield')+'删除文章后，累计足迹和学习档案仍会保留。</div></section></aside></div>';}
+function renderData(){const t=stats(state);return '<div class="page-heading"><div><div class="eyebrow">WORDS BECOME YOURS</div><h1>每次遇见，都算积累。</h1><p class="subtle">独立保存你的词汇、语法、搭配、句型、表达与理解，不随文章一起消失。</p></div><button class="button secondary small" data-action="backup">'+icon('download')+'备份</button></div>'+statCards()+'<div class="data-layout"><section class="panel"><div class="panel-heading"><h2>我的学习词条 <span class="tiny-text">'+groupLearningRecords(state.learning).length+' 个</span></h2><div class="data-heading-actions"><button class="button secondary small" data-action="flashcards">闪卡复习</button><button class="button ghost small" data-action="record-cleaner">记录清理</button><button class="button secondary small" data-action="add-learning">'+icon('plus')+'添加</button></div></div><div class="learning-tools">'+[['all','全部'],['vocabulary','词汇'],['grammar','语法'],['collocation','搭配'],['pattern','句型'],['expression','表达']].map(([v,l])=>'<button class="filter-button '+(ui.learningKind===v?'active':'')+'" data-action="learning-kind" data-value="'+v+'">'+l+'</button>').join('')+'<select id="learning-status-filter" class="learning-state" style="margin-left:auto" aria-label="按学习状态筛选"><option value="all">全部状态</option>'+Object.entries(STATUS).map(([v,l])=>'<option value="'+v+'"'+(ui.learningStatus===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div><input class="learning-search" id="learning-search" type="search" placeholder="搜索日语、读音、含义或笔记…" aria-label="搜索学习条目" value="'+esc(ui.learningSearch)+'"><div id="learning-list">'+learningListHTML()+'</div></section>'+formAuditHTML()+senseReviewHTML()+'<aside class="data-aside"><section class="side-card"><h3>我的阅读起点</h3><form id="profile-form" class="profile-list"><label>当前阅读水平<select name="level">'+['入门 / 假名','N5–N4','N3','N2','N1 及以上'].map(v=>'<option'+(state.profile.level===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>讲解语言<select name="language">'+['简体中文','English','日本語'].map(v=>'<option'+(state.profile.language===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>学习目标<textarea name="goal" rows="3" maxlength="1000">'+esc(state.profile.goal)+'</textarea></label><button class="button secondary small" type="submit">保存阅读偏好</button></form></section><section class="side-card"><h3>留下的阅读足迹</h3><div class="data-stats"><div><strong>'+fmt(t.known)+'</strong>已掌握</div><div><strong>'+fmt(t.sentences)+'</strong>已读句子</div><div><strong>'+fmt(t.minutes)+'</strong>阅读分钟</div></div><p>已读 '+fmt(t.characters)+' 字。'+(t.estimated?'其中 '+t.estimated+' 句尚未完成 AI 分词，词次暂按估算。':'词次按已保存的分词计数，包含重复出现。')+'</p><div class="offline-hint">'+icon('shield')+'删除文章后，累计足迹和学习档案仍会保留。</div></section></aside></div>';}
 function renderAISettings(){const cfg=state.settings,t=stats(state);return '<div class="page-heading"><div><div class="eyebrow">YOUR AI, YOUR WAY</div><h1>让讲解，更懂你。</h1><p class="subtle">连接 DeepSeek，调整提示词，保留自己的学习方式。</p></div></div><div class="settings-layout"><div><form id="settings-form"><section class="panel"><div class="panel-heading"><h2>DeepSeek 连接</h2><span class="pill '+(sessionKey?'':'neutral')+'">'+(sessionKey?'已填写密钥':'尚未配置')+'</span></div><div class="field"><label for="api-key">API Key</label><div class="key-wrap"><input id="api-key" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="输入你的 DeepSeek API Key" value="'+esc(sessionKey)+'"><button class="icon-button" type="button" data-action="show-key" aria-label="显示或隐藏密钥">'+icon('eye')+'</button></div><p class="field-help">密钥直接用于你与 API 的连接；JSON 备份、复习册及应用副本均不包含密钥。</p></div><label class="checkbox-row"><input name="rememberKey" type="checkbox"'+(cfg.rememberKey?' checked':'')+'><span>在这台设备上记住密钥<small class="field-help" style="display:block">仅存于当前浏览器本地；不勾选则关闭页面后需要重新输入。</small></span></label><div class="field-row"><div class="field"><label for="api-base">API 地址</label><input id="api-base" name="apiBase" type="url" required value="'+esc(cfg.apiBase)+'"><p class="field-help">密钥会发送到这个地址。</p></div><div class="field"><label for="api-model">模型名称</label><input id="api-model" name="model" required list="models" value="'+esc(cfg.model)+'"><datalist id="models"><option value="deepseek-flash"><option value="deepseek-v4-pro"><option value="deepseek-chat"></datalist><p class="field-help">可手动填写账号支持的模型名称。</p></div></div><label class="checkbox-row"><input name="autoLearn" type="checkbox"'+(cfg.autoLearn?' checked':'')+'><span>生成回答时更新相关学习档案<small class="field-help" style="display:block">回答与学习更新在同一次请求完成。选词提问会直接记录学习需求；你确认的状态优先。</small></span></label><div class="settings-save"><button class="button secondary small" type="button" data-action="test-api">'+icon('link')+'保存并测试连接</button><span class="tiny-text">测试会发送一条很短的请求</span></div><div id="connection-result" class="field-help">'+esc(ui.lastError)+'</div></section>'+renderGraphSettings()+'<section class="panel"><div class="panel-heading"><h2>内置提示词</h2><button class="button ghost small" type="button" data-action="reset-prompts">恢复默认</button></div><p class="field-help" style="margin-bottom:18px">每项负责一个环节。阅读偏好和限量学习数据会自动附加。应用固定要求 JSON 内容块并以适合手机的段落显示。</p>'+[['analysis','阅读分析','读音、辞书形、译文和语法提示'],['chat','选词与阅读对话','解释选中内容，回答阅读中的问题'],['learning','学习档案更新','何时记录学习需求与独立义项'],['encoding','记忆编码','按密码本构造音序与词义场景'],['outputTask','输出任务出题','按已有义项生成短任务及三级提示'],['outputReview','输出任务检查','承认自然表达、逐目标核对并给出反馈']].map(([key,title,help])=>'<details class="prompt-details"><summary>'+title+'</summary><div class="field"><label class="tiny-text" for="prompt-'+key+'">'+help+'</label><textarea id="prompt-'+key+'" name="prompt_'+key+'" maxlength="15000">'+esc(cfg.prompts[key])+'</textarea></div></details>').join('')+'<div class="settings-save"><span class="tiny-text">原文与学习状态由应用保留，AI 只生成解释。</span><button class="button" type="submit">'+icon('check')+'保存 AI 设置</button></div></section></form><section class="panel"><h2>备份与离线文件</h2><p class="field-help">JSON 备份可恢复文章、对话、学习档案、输出任务与每次答案、进度、闪卡安排、义项合并记录、上下文开关、提示词和密码本。导入时按记录合并，重复记录不会重复累计。</p><div class="storage-actions" style="margin-top:17px"><button class="button secondary small" data-action="backup">'+icon('download')+'导出完整备份</button><button class="button secondary small" data-action="import">'+icon('upload')+'导入备份</button><button class="button secondary small" data-action="export-app">'+icon('book')+'导出含进度的应用副本</button></div><p class="field-help">应用副本仍可继续使用；单篇“复习册”则是排版固定、只读的离线电子书。</p></section><section class="panel danger-panel"><h2>清理阅读资料</h2><p class="field-help">移除全部文章及其 AI 对话。你的学习条目、笔记、阅读偏好、累计足迹和 AI 设置都会保留。词汇档案中的例句也会保留。</p><button class="button danger-ghost small" style="margin-top:13px" data-action="clear-materials">'+icon('trash')+'清空书架，保留学习档案</button></section></div><aside class="settings-aside"><section class="side-card"><h3>如何开始</h3><ol class="guide-list"><li>保存 HTML 到手机，从文件管理器用 Chrome 打开。</li><li>填写 API Key 并测试连接。</li><li>粘贴短文，保存并生成讲解。</li><li>阅读中点击词语，或选中一句话提问。</li><li>读完后导出复习册，再按需清理书架。</li></ol><button class="button ghost small" data-action="restore-demo">'+icon('book')+'添加内置示例</button></section><section class="side-card"><h3>本地保存状态</h3><p>'+esc(db.status)+'</p><div class="storage-detail"><div><span>书架文章</span><span>'+state.materials.length+' 篇</span></div><div><span>学习条目</span><span>'+state.learning.length+' 项</span></div><div><span>AI 请求</span><span>'+state.history.api.length+' 次</span></div><div><span>输入 / 输出 tokens</span><span>'+fmt(t.input)+' / '+fmt(t.output)+'</span></div></div><div class="offline-hint">'+icon('shield')+'本地文件改名、移动或浏览器清理数据后，可能需要导入备份。建议定期导出。</div></section><section class="side-card"><h3>离线时可以做什么</h3><p>阅读已保存原文、查看注释与对话、编辑学习档案、离线复习闪卡、记录已读进度、导出复习册和备份。<br><br>新生成讲解与提问需要联网。</p></section></aside></div>';}
 
 function showModal(title,content,footer='',opts={}){
@@ -3082,7 +3278,7 @@ async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
     for(let i=0;i<groups.length;i++){
       const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,graphCandidates,graphRows,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
         onProgress:({attempt,pending,context})=>updateJob('第 '+(i+1)+' / '+groups.length+' 批 · '+pending.length+' 句 · '+(attempt===1?'分析中':'仅重试未完成句子 '+attempt+' / 3')+' · 学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' + 复现 '+context.counts.weakWords+' 项':'')),
-        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA+'\n'+Core.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'+(graphCandidates?'\nUID 锁：user 数据中的 graph_context 是图谱检索到的义项候选。tokens 中 lemma 或 surface 与候选 surface 相同的词，必须从该候选 senses 里选本句义项，把 uid 原样写进 graph_uid；不得编造、改写或借用其他词的 UID，释义本身不得改动，只能 minimal 改编讲解。候选里没有的词 graph_uid 留空，不要新建义项。':'')},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(graphCandidates?{graph_context:graphCandidates}:{}),...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
+        request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA+'\n'+Core.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'+(graphCandidates?'\nUID 锁：user 数据中的 graph_context 是图谱检索到的义项候选。tokens 中 lemma 或 surface 与候选 surface 相同的词，从该候选 senses 里选本句义项，把 uid 原样写进 graph_uid，并填 graph_confidence（high 确定／low 拿不准）与 graph_reason（一句选义理由）；不得编造、改写或借用其他词的 UID，释义本身不得改动，只能 minimal 改编讲解。拿不准也先选最接近的一个标 low，不要留空——应用默认接受你的选择不阻塞阅读，低置信会标为待回顾由用户事后确认或替换。候选里没有的词 graph_uid、graph_confidence、graph_reason 都留空，不要新建义项。':'')},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(graphCandidates?{graph_context:graphCandidates}:{}),...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
       failures.push(...result.errors);
     }
     if(failures.length){p.analysisError='有 '+failures.length+' 句尝试 3 次后仍未完成；原文和已保存注释保留。'+failures.slice(0,3).map(x=>'［'+x.id+'］'+x.message).join(' ');await persist();throw new Error(p.analysisError);}
@@ -3197,7 +3393,8 @@ function learningNoticeForEvent(eventId){
   return '已记录本轮学习需求：'+items.slice(0,8).map(label).join('、')+'。'+(locked.length?'其中 '+locked.length+' 项保留你手动确认的状态；需要重学时可在条目中改为“学习中”。':'对应义项已标为学习中。');
 }
 function mountEntryLearning(item){
-  let html=(item.kind==='vocabulary'?'<p class="sense-caption">独立义项：'+esc(item.sense||item.meaning||'尚未区分')+'</p>':'');
+  let html=senseMappingHTML(item);
+  html+=(item.kind==='vocabulary'?'<p class="sense-caption">独立义项：'+esc(item.sense||item.meaning||'尚未区分')+'</p>':'');
   if(item.legacySense)html+='<p class="legacy-sense-hint">这是旧版保留的条目。原有状态、笔记和累计次数未拆分；若含多个意思，可分别添加义项。旧记录不会自动套用到其他意思。</p>';
   html+='<div class="entry-encoding"><button class="button secondary small" data-action="entry-encoding">'+icon('spark')+'记忆编码</button>'+(item.kind==='vocabulary'?'<button class="button ghost small" data-action="add-sense">'+icon('plus')+'添加其他义项</button>':'')+'</div>';
   const saved=arr(item.encodings).slice(-2).reverse();
@@ -4551,6 +4748,32 @@ async function handleAction(action,el){
     case 'learning-kind':ui.learningKind=el.dataset.value;ui.learningPage=1;render(true);break;
     case 'audit-confirm':{try{const item=confirmFormAudit(state,el.dataset.id);persist();render(true);toast('已确认建档：'+item.lemma+'（'+KIND_LABELS[item.kind]+'）');}catch(error){toast(error.message,true);}break;}
     case 'audit-reject':{try{rejectFormAudit(state,el.dataset.id);persist();render(true);toast('已驳回这条候选，未建档。');}catch(error){toast(error.message,true);}break;}
+    case 'sense-replace':
+    case 'sense-accept':
+    case 'sense-accept-all':{
+      try{
+        const id=el.dataset.id||'';
+        const before=id?findLearning(state,id):null;
+        const chosen=action==='sense-replace'?arr(before?.graphMapping?.candidates).find(c=>c.uid===el.dataset.uid):null;
+        const pendingCount=action==='sense-accept-all'?senseReviewEntries().length:0;
+        if(ui.modal?.type==='entry')saveEntryNotes();
+        if(action==='sense-replace'){
+          if(typeof Core==='undefined'||typeof Core.replaceSense!=='function')throw new Error('义项更换功能尚未就绪。');
+          Core.replaceSense(state,id,el.dataset.uid);
+        }else{
+          if(typeof Core==='undefined'||typeof Core.acceptSenseReview!=='function')throw new Error('义项回顾功能尚未就绪。');
+          if(action==='sense-accept-all')Core.acceptSenseReview(state);else Core.acceptSenseReview(state,id);
+        }
+        persist();
+        const entry=ui.modal?.type==='entry'?ui.entry:null;
+        render(true);
+        if(entry){const rec=id?findLearning(state,id):null;entryDialog(rec?{...entry.raw,...rec,surface:entry.raw.surface}:entry.raw,{...entry,id:rec?.id||entry.id});}
+        toast(action==='sense-replace'?'已换成义项「'+(chosen?.gloss||findLearning(state,id)?.sense||'')+'」，之后按你的选择生效。'
+          :action==='sense-accept-all'?'已接受全部 '+pendingCount+' 条 AI 已选义项。'
+          :'已确认「'+(before?.lemma||'')+'」的义项。');
+      }catch(error){toast(error.message,true);}
+      break;
+    }
     case 'show-key':{const input=$('#api-key');input.type=input.type==='password'?'text':'password';break;}
     case 'backup':exportBackup();break;
     case 'export-app':exportApp();break;

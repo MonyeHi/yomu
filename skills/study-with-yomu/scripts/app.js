@@ -261,12 +261,34 @@ function freshState(withDemo = false) {
   if (withDemo) s.materials.push(demoMaterial());
   return s;
 }
+// Graph sense selection is default-accepted: the AI pick (or the first
+// candidate as fallback) never blocks reading. Low confidence stays
+// reviewStatus 'pending' so the user can accept or replace it later.
+const normalizeGraphConfidence=v=>v==='high'||v==='low'?v:'';
+const normalizeGraphSelection=v=>v==='ai-selected'||v==='user-edited'?v:'';
+const normalizeGraphReview=v=>v==='pending'||v==='accepted'?v:'';
+function normalizeGraphCandidates(raw){
+  const seen=new Set(),out=[];
+  for(const c of arr(raw).slice(0,40)){const uid=str(c?.uid,120);if(!uid||seen.has(uid))continue;seen.add(uid);
+    out.push({uid,gloss:str(c?.gloss||c?.meaning,500),pos:str(c?.pos,60)});}
+  return out;
+}
+function normalizeGraphMapping(raw){
+  if(!raw?.uid)return undefined;
+  const uid=str(raw.uid,120);
+  return {uid,wordUid:str(raw.wordUid,120)||uid.split(':sense:')[0],source:str(raw.source,80)||'turso:yomu-graph',
+    origin:normalizeGraphSelection(raw.origin)||str(raw.origin,60),confidence:normalizeGraphConfidence(raw.confidence),
+    reason:str(raw.reason,1000),candidates:normalizeGraphCandidates(raw.candidates),reviewStatus:normalizeGraphReview(raw.reviewStatus)};
+}
 function normalizeToken(raw) {
   const surface = str(raw?.surface, 500);
   const lemma = str(raw?.lemma || (hasLetters(surface) ? surface : ''), 120);
   const reading=str(raw?.reading,120)||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?lemma:'');
   return {surface, lemma, reading, furigana:str(raw?.furigana, 200), rubyParts:normalizeRubyParts(surface,raw?.rubyParts,raw?.ruby), pos:posName(raw?.pos),
-    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap, graphUid:str(raw?.graphUid||raw?.graph_uid,120)};
+    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap, graphUid:str(raw?.graphUid||raw?.graph_uid,120),
+    graphConfidence:normalizeGraphConfidence(raw?.graphConfidence||raw?.graph_confidence),graphReason:str(raw?.graphReason||raw?.graph_reason,1000),
+    graphCandidates:normalizeGraphCandidates(raw?.graphCandidates||raw?.graph_candidates),
+    graphSelection:normalizeGraphSelection(raw?.graphSelection),graphReview:normalizeGraphReview(raw?.graphReview)};
 }
 function normalizeRubyParts(surface,saved,input){
   const parts=[];let cursor=0;
@@ -473,7 +495,9 @@ function grammarSourceSurface(text,raw){
 }
 function tokenItem(t, sentence) {
   return {kind:normalizeKind(t.learningKind,'vocabulary'), lemma:t.lemma, reading:t.reading, pos:t.pos, meaning:t.meaning, sense:t.sense||t.meaning, jlpt:t.jlpt,
-    surface:t.surface, learningId:t.learningId||'', graphUid:t.graphUid||'', furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
+    surface:t.surface, learningId:t.learningId||'', graphUid:t.graphUid||'', graphConfidence:t.graphConfidence||'', graphReason:t.graphReason||'',
+    graphCandidates:normalizeGraphCandidates(t.graphCandidates), graphSelection:t.graphSelection||'', graphReview:t.graphReview||'',
+    furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
 }
 function needsReadingReview(record) {
   return !!record && record.status !== 'known' && record.seenCount >= 5;
@@ -493,7 +517,13 @@ function upsertLearning(s, raw, opts = {}) {
   if (!raw.lemma || !hasLetters(raw.lemma)) return null;
   if(isLearningSuppressed(s,raw))return null;
   const key = itemKey(raw);
+  const incomingMapping=normalizeGraphMapping(raw.graphMapping)||(raw.graphUid?normalizeGraphMapping({uid:raw.graphUid,origin:raw.graphSelection||'graph',
+    confidence:raw.graphConfidence,reason:raw.graphReason,candidates:raw.graphCandidates,reviewStatus:raw.graphReview}):undefined);
   let item = findLearning(s, raw);
+  // Same graph word the user already settled: reuse that record instead of
+  // archiving the AI's new pick as a duplicate sense.
+  if(!item&&incomingMapping)
+    item=s.learning.find(x=>x.kind==='vocabulary'&&x.lemma===raw.lemma&&x.graphMapping?.origin==='user-edited'&&x.graphMapping.wordUid===incomingMapping.wordUid);
   const time = now();
   if (!item) {
     item = {id:'lr:'+uid(), aliases:[key], kind:normalizeKind(raw.kind,'vocabulary'), lemma:raw.lemma,
@@ -514,7 +544,18 @@ function upsertLearning(s, raw, opts = {}) {
   if (opts.material && !item.sources.some(x => x.id === opts.material.id)) item.sources.push({id:opts.material.id, title:opts.material.title});
   if (opts.status && !item.manualStatus && opts.status !== 'known' && !(opts.status==='encountered'&&item.status!=='encountered')) item.status = opts.status;
   if (opts.evidence) item.evidence.push({at:time, type:opts.type || 'ai', text:str(opts.evidence, 600)});
-  if (raw.graphUid) item.graphMapping={uid:str(raw.graphUid,120),wordUid:str(raw.graphUid,120).split(':sense:')[0],source:'turso:yomu-graph',origin:'graph'};
+  if(incomingMapping){
+    const prior=item.graphMapping;
+    // A sense the user picked by hand is never overwritten by a later AI pick.
+    if(!(prior?.origin==='user-edited'&&incomingMapping.origin!=='user-edited')){
+      const sameUid=prior?.uid===incomingMapping.uid;
+      item.graphMapping={...incomingMapping,
+        confidence:incomingMapping.confidence||(sameUid?prior.confidence:''),
+        reason:incomingMapping.reason||(sameUid?prior.reason:''),
+        candidates:incomingMapping.candidates.length?incomingMapping.candidates:(sameUid?prior.candidates:[]),
+        reviewStatus:incomingMapping.reviewStatus||(sameUid?prior.reviewStatus:'')};
+    }
+  }
   if (opts.confidence !== undefined) item.confidence = Math.min(1, num(opts.confidence, 1));
   item.updatedAt = time;
   return item;
@@ -607,15 +648,33 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
       return clean;
     });
     if(graphCandidates){
-      const allowed=new Map();for(const c of graphCandidates){if(!allowed.has(c.surface))allowed.set(c.surface,new Set());for(const sense of c.senses)allowed.get(c.surface).add(sense.uid);}
+      // Default-accept the AI sense pick; never block reading on it. A valid
+      // uid is accepted (low/missing confidence waits in the review list);
+      // a missing, invented or deferred uid falls back to the first
+      // candidate as low-confidence pending. No candidates: drop the uid.
+      const bySurface=new Map();
+      for(const c of graphCandidates){const senses=normalizeGraphCandidates(c.senses);if(!c.surface||!senses.length)continue;
+        bySurface.set(c.surface,normalizeGraphCandidates([...(bySurface.get(c.surface)||[]),...senses]));}
       for(const t of tokens){if(t.gap||!t.lemma)continue;
-        const options=new Set([...(allowed.get(t.lemma)||[]),...(allowed.get(t.surface)||[])]);
-        if(options.size&&!options.has(t.graphUid)){
-          const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」的 graph_uid '+(t.graphUid||'缺失')+' 不在图谱候选义项中。请从 graph_context 候选中选本句义项的 uid 原样返回，不得编造。');
-          error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,explanation:'图谱候选：'+[...options].join('、'),issues:[error.message],source:p.id+'/'+sid}];
-          throw error;
+        const candidates=normalizeGraphCandidates([...(bySurface.get(t.lemma)||[]),...(bySurface.get(t.surface)||[])]);
+        if(candidates.length){
+          t.graphCandidates=candidates;t.graphSelection='ai-selected';
+          if(candidates.some(c=>c.uid===t.graphUid)){
+            if(t.graphConfidence!=='high')t.graphConfidence='low';
+            t.graphReview=t.graphConfidence==='high'?'accepted':'pending';
+          }else{
+            const note='兜底：'+(t.graphUid==='defer'?'AI 选择 defer 未定':t.graphUid?'AI 返回的 graph_uid 不在候选中':'AI 未返回 graph_uid')+'，默认接受第一个候选义项，待回顾。';
+            t.graphUid=candidates[0].uid;t.graphConfidence='low';t.graphReview='pending';
+            t.graphReason=(t.graphReason?t.graphReason+'；':'')+note;
+          }
+        }else if(t.graphUid){
+          t.graphUid='';t.graphConfidence='';t.graphReason='';t.graphCandidates=[];t.graphSelection='';t.graphReview='';
         }
-        if(!options.size&&t.graphUid){const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」不在图谱候选中却返回了 graph_uid '+t.graphUid+'。查不到的词不要编造 UID，留空并进 audit。');error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,issues:[error.message],source:p.id+'/'+sid}];throw error;}
+        // A sense the user already picked for this word wins over a fresh AI pick.
+        if(candidates.length){const edited=s.learning.find(x=>x.kind==='vocabulary'&&x.lemma===t.lemma&&x.graphMapping?.origin==='user-edited'&&candidates.some(c=>c.uid===x.graphMapping.uid));
+          if(edited){t.graphUid=edited.graphMapping.uid;t.graphSelection='user-edited';t.graphReview='accepted';t.graphConfidence='high';
+            if(edited.graphMapping.reason)t.graphReason=edited.graphMapping.reason;
+            if(edited.manualDefinition){t.meaning=edited.meaning;t.sense=edited.sense;}}}
       }
     }
     const validGrammar=grammar.filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface));
@@ -639,6 +698,43 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
   if (data.summary) p.analysis.summary = str(data.summary,3000);
   p.analysis.completed = p.sentences.filter(x => hasLetters(x.text)).every(x => sentenceSupportComplete(x,p.analysis.sentences.find(y => y.id === x.id)));
   p.updatedAt = now(); p.analysisError = '';
+}
+// Sense review: default-accepted AI picks with low confidence wait here for
+// the user to accept as-is or replace with another candidate, in one tap.
+function senseReviewItems(s){return arr(s.learning).filter(x=>x.graphMapping?.reviewStatus==='pending');}
+function syncSenseTokens(s,item,patch,matchUid=false){
+  if(!item.lemma)return;
+  for(const p of arr(s.materials))for(const a of arr(p.analysis?.sentences))for(const t of arr(a.tokens)){
+    if(t.gap)continue;
+    const hit=t.learningId===item.id||(t.lemma===item.lemma&&(!matchUid||t.graphUid===item.graphMapping?.uid));
+    if(hit)Object.assign(t,patch);
+  }
+}
+function acceptSenseReview(s,id){
+  const ids=id===undefined||id===null?null:new Set((Array.isArray(id)?id:[id]).map(String));
+  let accepted=0;
+  for(const item of senseReviewItems(s)){
+    if(ids&&!ids.has(item.id))continue;
+    item.graphMapping.reviewStatus='accepted';item.updatedAt=now();accepted++;
+    syncSenseTokens(s,item,{graphReview:'accepted'},true);
+  }
+  return accepted;
+}
+function replaceSense(s,id,uid){
+  const item=findLearning(s,id);
+  if(!item)throw new Error('找不到要替换义项的学习记录。');
+  const candidates=normalizeGraphCandidates(item.graphMapping?.candidates);
+  const chosen=candidates.find(c=>c.uid===str(uid,120));
+  if(!chosen)throw new Error('所选义项不在该词的图谱候选中，无法替换。');
+  item.graphMapping={...normalizeGraphMapping(item.graphMapping),uid:chosen.uid,wordUid:chosen.uid.split(':sense:')[0],
+    origin:'user-edited',confidence:'high',candidates,reviewStatus:'accepted'};
+  if(chosen.gloss){item.meaning=chosen.gloss;item.sense=chosen.gloss;
+    item.meanings=arr(item.meanings);if(!item.meanings.includes(chosen.gloss))item.meanings.push(chosen.gloss);}
+  item.manualDefinition=true;item.updatedAt=now();
+  const key=itemKey(item);item.aliases=arr(item.aliases);if(!item.aliases.includes(key))item.aliases.push(key);
+  syncSenseTokens(s,item,{graphUid:chosen.uid,graphSelection:'user-edited',graphReview:'accepted',graphConfidence:'high',
+    graphCandidates:candidates,...(chosen.gloss?{meaning:chosen.gloss,sense:chosen.gloss}:{})});
+  return item;
 }
 function deleteMaterials(s, ids) {const remove = new Set(ids); s.materials = s.materials.filter(x => !remove.has(x.id));s.requests=(s.requests||[]).filter(x=>!remove.has(x.meta?.pid));s.history.finishHooks=(s.history.finishHooks||[]).filter(x=>!remove.has(x.id));}
 function normalizeContextConfig(raw={}) {
@@ -1037,7 +1133,7 @@ function normalizeLearning(x) {
   const item = {kind,lemma:isFormKind(kind)?splitFormFunction(x?.lemma).form:str(x?.lemma,120),reading:str(x?.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(x?.pos),
     meaning:str(x?.meaning,1000),sense:isFormKind(kind)?'':str(x?.sense,160)||str(x?.meaning,160),legacySense:!isFormKind(kind)&&(x?.legacySense===true||!Object.hasOwn(x||{},'sense')),
     connection:str(x?.connection,60),function:normalizeFunction(x?.function)||(isFormKind(kind)?splitFormFunction(x?.lemma).function:''),origin:str(x?.origin,60),
-    graphMapping:x?.graphMapping?.uid?{uid:str(x.graphMapping.uid,120),wordUid:str(x.graphMapping.wordUid,120),source:str(x.graphMapping.source,80),origin:str(x.graphMapping.origin,60)}:undefined,
+    graphMapping:normalizeGraphMapping(x?.graphMapping),
     wordGroupId:str(x?.wordGroupId,200),wordGroupLemma:str(x?.wordGroupLemma,120),wordGroupReading:str(x?.wordGroupReading,120),
     meanings:arr(x?.meanings).filter(v=>typeof v==='string').map(v=>v.slice(0,1000)),explanation:str(x?.explanation,3000),jlpt:/^N[1-5]$/.test(x?.jlpt)?x.jlpt:'',notes:str(x?.notes,100000),
     contextEnabled:x?.contextEnabled!==false,contextUpdatedAt:str(x?.contextUpdatedAt,40),counterParts:normalizeCounterParts(x?.counterParts),mergedKeys:arr(x?.mergedKeys).filter(v=>typeof v==='string').map(v=>v.slice(0,500)),
@@ -1985,6 +2081,7 @@ function parseDecisionDepth(data,minConfidence=.85){const row=data?.answers?.dep
 const Core={APP_ID,VERSION,PROMPTS,STATUS,freshState,makeMaterial,splitSentences,alignTokens,itemKey,findLearning,upsertLearning,creditSentence,markComplete,applyAnalysis,deleteMaterials,applyLearningUpdates,materialItems,stats,sanitizeState,mergeBackup,backupObject,buildReviewHTML,demoMaterial,estimateWords,countSentence,hasLetters,esc,dictionaryLinks,pickJapaneseVoice,speechChunks,chatHistory,cleanPassageHTML,tokenItem};
 Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues,FORM_KINDS,KIND_LABELS,FORM_UPOS,isFormKind,normalizeKind,normalizeForm,convertFormSlots,normalizeConnection,inferFormKind,validateFormKind,FORM_FUNCTIONS,normalizeFunction,splitFormFunction,addFormAudit,confirmFormAudit,rejectFormAudit,normalizeFormAudit});
 Object.assign(Core,{needsReadingReview,orderChatReplies,entryChatQuestions,questionForEvidence});
+Object.assign(Core,{senseReviewItems,acceptSenseReview,replaceSense,normalizeGraphCandidates,normalizeGraphMapping});
 Object.assign(Core,{setOutputAttemptStatus,assertDifferentOutputTask,continueReadingMaterial,OUTPUT_DEFAULTS,OUTPUT_TYPES,OUTPUT_VERDICTS,normalizeOutputPrefs,normalizeOutputData,mergeOutputData,outputStore,outputAttempts,outputStats,outputAbility,effectiveOutputDifficulty,outputCandidates,makeOutputTask,revealOutputHint,createOutputAttempt,parseOutputReview,applyOutputReview,disputeOutputReview,outputReviewPayload,readingOutputContext,createStarterOutput});
 Object.assign(Core,{displayRubyParts,annotationRubyIssues,grammarSourceSurface,isLearningSuppressed,learningRemoval,removeLearningRecords,restoreLearningRecord,repairLearningIdentities,auditLearningRecords,resetLearningData});
 Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sameWordFamily,normalizeCounterParts,recalculateCounters,mergeSenseRecords,senseMergePreview,duplicateSenseCandidates,normalizeSenseMergeSuggestions,assignAnnotationSense,restoreSenseAssignments,reviewState,gradeFlashcard,flashcardQueue});

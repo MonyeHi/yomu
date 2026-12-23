@@ -84,6 +84,32 @@ async function handleAction(action,el){
     case 'learning-kind':ui.learningKind=el.dataset.value;ui.learningPage=1;render(true);break;
     case 'audit-confirm':{try{const item=confirmFormAudit(state,el.dataset.id);persist();render(true);toast('已确认建档：'+item.lemma+'（'+KIND_LABELS[item.kind]+'）');}catch(error){toast(error.message,true);}break;}
     case 'audit-reject':{try{rejectFormAudit(state,el.dataset.id);persist();render(true);toast('已驳回这条候选，未建档。');}catch(error){toast(error.message,true);}break;}
+    case 'sense-replace':
+    case 'sense-accept':
+    case 'sense-accept-all':{
+      try{
+        const id=el.dataset.id||'';
+        const before=id?findLearning(state,id):null;
+        const chosen=action==='sense-replace'?arr(before?.graphMapping?.candidates).find(c=>c.uid===el.dataset.uid):null;
+        const pendingCount=action==='sense-accept-all'?senseReviewEntries().length:0;
+        if(ui.modal?.type==='entry')saveEntryNotes();
+        if(action==='sense-replace'){
+          if(typeof Core==='undefined'||typeof Core.replaceSense!=='function')throw new Error('义项更换功能尚未就绪。');
+          Core.replaceSense(state,id,el.dataset.uid);
+        }else{
+          if(typeof Core==='undefined'||typeof Core.acceptSenseReview!=='function')throw new Error('义项回顾功能尚未就绪。');
+          if(action==='sense-accept-all')Core.acceptSenseReview(state);else Core.acceptSenseReview(state,id);
+        }
+        persist();
+        const entry=ui.modal?.type==='entry'?ui.entry:null;
+        render(true);
+        if(entry){const rec=id?findLearning(state,id):null;entryDialog(rec?{...entry.raw,...rec,surface:entry.raw.surface}:entry.raw,{...entry,id:rec?.id||entry.id});}
+        toast(action==='sense-replace'?'已换成义项「'+(chosen?.gloss||findLearning(state,id)?.sense||'')+'」，之后按你的选择生效。'
+          :action==='sense-accept-all'?'已接受全部 '+pendingCount+' 条 AI 已选义项。'
+          :'已确认「'+(before?.lemma||'')+'」的义项。');
+      }catch(error){toast(error.message,true);}
+      break;
+    }
     case 'show-key':{const input=$('#api-key');input.type=input.type==='password'?'text':'password';break;}
     case 'backup':exportBackup();break;
     case 'export-app':exportApp();break;

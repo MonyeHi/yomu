@@ -5,7 +5,8 @@ function learningNoticeForEvent(eventId){
   return '已记录本轮学习需求：'+items.slice(0,8).map(label).join('、')+'。'+(locked.length?'其中 '+locked.length+' 项保留你手动确认的状态；需要重学时可在条目中改为“学习中”。':'对应义项已标为学习中。');
 }
 function mountEntryLearning(item){
-  let html=(item.kind==='vocabulary'?'<p class="sense-caption">独立义项：'+esc(item.sense||item.meaning||'尚未区分')+'</p>':'');
+  let html=senseMappingHTML(item);
+  html+=(item.kind==='vocabulary'?'<p class="sense-caption">独立义项：'+esc(item.sense||item.meaning||'尚未区分')+'</p>':'');
   if(item.legacySense)html+='<p class="legacy-sense-hint">这是旧版保留的条目。原有状态、笔记和累计次数未拆分；若含多个意思，可分别添加义项。旧记录不会自动套用到其他意思。</p>';
   html+='<div class="entry-encoding"><button class="button secondary small" data-action="entry-encoding">'+icon('spark')+'记忆编码</button>'+(item.kind==='vocabulary'?'<button class="button ghost small" data-action="add-sense">'+icon('plus')+'添加其他义项</button>':'')+'</div>';
   const saved=arr(item.encodings).slice(-2).reverse();
