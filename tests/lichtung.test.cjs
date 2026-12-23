@@ -106,9 +106,24 @@ test('syncGraph --board creates/finds a named board in graph.boards, main graph 
  assert.equal(first.createdBoard,true);assert.equal(first.nodes,7);
  assert.equal(doc.graph.nodes.length,0);
  assert.equal(doc.graph.boards[0].name,'我的白板');
+ assert.match(doc.graph.boards[0].boardId,/^[0-9a-f-]{36}$/);
+ assert.equal(doc.graph.boards[0].purpose,'');
  const second=L.syncGraph({doc,boardName:'我的白板',learning,connections:null});
  assert.equal(second.createdBoard,false);assert.equal(second.added,0);
  assert.throws(()=>L.syncGraph({doc:{format:'nope'},learning}),/graph\.json/);
+});
+
+test('syncGraph keeps existing connections edges when connections file is missing',()=>{
+ const doc={format:'lichtung',version:1,graph:{nodes:[],edges:[],ink:[],bin:[]}};
+ const conn={edges:[{a:'1',b:'7',kind:'derived_semantic',tier:'candidate',source:'derived',score:.5}]};
+ L.syncGraph({doc,boardName:'yomu',learning,connections:conn});
+ const board=doc.graph.boards[0];
+ assert.equal(board.purpose,'Learning');
+ const before=board.edges.length;assert(before>0);
+ const out=L.syncGraph({doc,boardName:'yomu',learning,connections:null});
+ assert.equal(out.connectionsPreserved,before);
+ assert.equal(board.edges.length,before);
+ assert.equal(board.edges[0][4].origin,'derived');
 });
 
 test('CLI updates lichtung/graph.json by default, backs up, --board/--html optional',()=>{
@@ -123,18 +138,25 @@ test('CLI updates lichtung/graph.json by default, backs up, --board/--html optio
  }
  const created=run('lichtung');
  assert.equal(created.created,true);assert.equal(created.nodes,2);
+ assert.equal(created.board,'yomu');assert.equal(created.createdBoard,true);
+ assert.match(created.boardId,/^[0-9a-f-]{36}$/);assert.equal(created.purpose,'Learning');
+ assert.match(created.openWith,/Lichtung\.html/);
  assert.equal(created.file,path.join(dir,'lichtung','graph.json'));
  assert.equal(created.backup,null);assert(!created.html);
  assert(!fs.existsSync(path.join(dir,'lichtung','yomu.html')));
  const data=JSON.parse(fs.readFileSync(created.file,'utf8'));
- assert.equal(data.format,'lichtung');assert.equal(data.graph.nodes.length,2);
- assert.equal(data.graph.nodes.find(n=>n.title==='食事').status,2);
- data.graph.nodes[0].x=4242;data.graph.ink=[[[9,9]]];
+ assert.equal(data.format,'lichtung');assert.equal(data.graph.nodes.length,0);
+ assert.equal(data.graph.boards[0].name,'yomu');
+ assert.equal(data.graph.boards[0].nodes.length,2);
+ assert.equal(data.graph.boards[0].nodes.find(n=>n.title==='食事').status,2);
+ data.graph.boards[0].nodes[0].x=4242;data.graph.ink=[[[9,9]]];
  fs.writeFileSync(created.file,JSON.stringify(data));
  const updated=run('lichtung');
  assert.equal(updated.created,false);assert(fs.existsSync(updated.backup));
  const after=JSON.parse(fs.readFileSync(created.file,'utf8'));
- assert.equal(after.graph.nodes[0].x,4242);assert.deepEqual(after.graph.ink,[[[9,9]]]);
+ assert.equal(after.graph.boards[0].nodes[0].x,4242);assert.deepEqual(after.graph.ink,[[[9,9]]]);
+ const main=run('lichtung','--main');
+ assert.equal(main.board,null);assert.equal(main.nodes,2);
  const named=run('lichtung','--board','我的白板');
  assert.equal(named.createdBoard,true);assert.equal(named.nodes,2);
  const withHtml=run('lichtung','--html');

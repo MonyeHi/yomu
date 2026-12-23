@@ -15,7 +15,7 @@ Lichtung 将学习白板同步到同一私库的 `lichtung/graph.json` 后，Yom
 
 选材时用 `prepare-news` 获取最多四组复现目标，再用 `prepare-news passage.txt` 检查原文中的义项。优先考虑近期失误、到期复习、熟悉的搭配和主题偏好。只在发现结果与学习分片一致时才采用高分建议，且仅用来辅助选材。解释和练习可参考已连接的义项；不会因为相连就判定同义或计入掌握。停用的记录、已忽略的关系及合并掉的旧编号不会作为连接提供给模型。无连接时沿用原流程。
 
-也可以直接更新 Lichtung 白板文件：`node skills/study-with-yomu/scripts/yomu.cjs --dir <数据目录> lichtung` 把学习档案更新进数据目录 `lichtung/graph.json`（`--board 名称` 更新 `graph.boards[]` 中的命名 board，没有则新建；`--out` 改文件位置），保留用户布局、ink/bin 与人工边，新记录排新位，connections 边按 verified 实线 / candidate 虚线写入并带证据，写前自动备份。用 Lichtung 本地网页打开该 graph.json 即可；`--html` 才额外生成独立单文件网页。
+也可以直接更新 Lichtung 白板文件：`node skills/study-with-yomu/scripts/yomu.cjs --dir <数据目录> lichtung` 把学习档案更新进数据目录 `lichtung/graph.json` 的默认 `yomu` 白板（`--board 名称` 指定其它命名 board，没有则新建并补 boardId/purpose；`--main` 更新主 graph；`--app Lichtung.html` 带本体路径返回打开步骤；`--out` 改文件位置），保留用户布局、ink/bin 与人工边，新记录排新位，connections 边按 verified 实线 / candidate 虚线写入并带证据，写前自动备份。用 Lichtung 本地网页打开该 graph.json 即可；`--html` 才额外生成独立单文件网页。
 
 图谱推荐（graph recommend）为最高优先级、非强制：环境变量 `YOMU_TURSO_TOKEN` 有 Turso 只读 token 时，`prepare-news` 把近期错题（30 天内 +6）、到期复习（+4，逾期每天 +0.05、上限 +1.5）、学习中（+2.5）/新词（+1）与词频语域覆盖（newspaper/wikipedia/web/subtitles，utility×3＋coverage×0.5）、已有 connections（上限 +2）统一评分排序目标（`source=graph`），连接目标只补位；每条目标带 `category`（mistake 错题/review 复习/new 新词）、`categoryLabel`、`score` 与 `reasons` 说明为何推荐，网页端与 skill CLI 共用同一逻辑，设置页可看当前推荐，分析/聊天的额外复现词也按图谱推荐排序。学习上下文会为 plan 预留配额（maxChars 的 1/4，6000 时 1500 字符），related 记录塞满也不会把 plan 挤掉。材料自然性可覆盖推荐。无 token、查询失败或无 UID 条目时降级原逻辑（同一评分与分类），audit 规则不变。
 

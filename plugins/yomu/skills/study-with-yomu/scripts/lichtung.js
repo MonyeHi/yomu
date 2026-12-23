@@ -385,7 +385,11 @@ function syncGraph({doc=null,boardName=null,learning=[],connections=null,account
  if(boardName){
   if(!Array.isArray(graph.boards))graph.boards=[];
   target=graph.boards.find(b=>b&&b.name===boardName);
-  if(!target){target={name:boardName,nodes:[],edges:[],ink:[],bin:[]};graph.boards.push(target);createdBoard=true;}
+  if(!target){target={boardId:require('node:crypto').randomUUID(),name:boardName,
+   purpose:boardName==='yomu'?'Learning':'',nodes:[],edges:[],ink:[],bin:[]};
+   graph.boards.push(target);createdBoard=true;}
+  if(!target.boardId)target.boardId=require('node:crypto').randomUUID();
+  if(target.purpose==null)target.purpose=boardName==='yomu'?'Learning':'';
  }
  if(!Array.isArray(target.edges))target.edges=[];
  if(!Array.isArray(target.ink))target.ink=[];
@@ -424,7 +428,10 @@ function syncGraph({doc=null,boardName=null,learning=[],connections=null,account
    data:snapshot,
    graphMapping:record.graphMapping?JSON.parse(JSON.stringify(record.graphMapping)):null};
  }
- // Edges: keep manual ones, replace our previous connections edges.
+ // Edges: keep manual ones. Replace our previous connections edges only
+ // when a connections file was actually supplied; when it is missing
+ // (connections==null) keep existing graph/derived edges untouched.
+ const priorConn=target.edges.filter(e=>Array.isArray(e)&&e[4]&&e[4].source==='yomu-connections');
  const manual=target.edges.filter(e=>!(Array.isArray(e)&&e[4]&&e[4].source==='yomu-connections'));
  const manualKeys=new Set(manual.filter(Array.isArray).map(e=>[e[0],e[1]].sort((a,b)=>a-b).join('|')+'|'+e[2]));
  const externalEdges=Array.isArray(connections)?connections:(connections?.edges||connections?.links||[]);
@@ -452,8 +459,10 @@ function syncGraph({doc=null,boardName=null,learning=[],connections=null,account
    updatedAt:now,
   }]);
  }
- target.edges=[...manual,...written];
- return {doc,board:boardName||null,createdBoard,
+ target.edges=connections==null?[...manual,...priorConn]:[...manual,...written];
+ return {doc,board:boardName||null,boardId:target.boardId||null,
+  purpose:target.purpose??graph.purpose??null,createdBoard,
+  connectionsPreserved:connections==null?priorConn.length:0,
   nodes:target.nodes.length,edges:target.edges.length,
   added,updated,manualEdges:manual.length,connectionEdges:written.length,
   verifiedEdges,candidateEdges,skippedEdges,

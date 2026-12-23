@@ -137,7 +137,7 @@ async function lichtungFrequencyRows(s){
 }
 async function main(){
  if(cmd==='sync-info')return syncInfo();
- if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | sense-review | sense-accept [ID] | sense-replace ID UID | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials | lichtung [--board NAME] [--out graph.json] [--connections JSON] [--html [HTML]]';}
+ if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | sense-review | sense-accept [ID] | sense-replace ID UID | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials | lichtung [--board NAME|--main] [--app Lichtung.html] [--out graph.json] [--connections JSON] [--html [HTML]]';}
  if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
  if(cmd==='where')return shard(...args);
  if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
@@ -295,8 +295,9 @@ async function main(){
     // snapshot (with graphMapping UID), layout/ink/bin/manual edges stay,
     // new records get fresh slots, connections edges are rewritten
     // (graph-verified plain, candidate/derived dash, evidence in meta).
-    // --board NAME targets a named board in graph.boards[] (created if
-    // absent); without it the main graph is updated. --out picks the file
+    // Default board name is yomu in graph.boards[] (created if absent,
+    // with boardId/purpose); --board NAME targets another named board,
+    // --main updates the main graph instead. --out picks the file
     // (default <dir>/lichtung/graph.json). --html additionally renders the
     // standalone board page. Read-only for the archive itself.
     const L=require('./lichtung.js');
@@ -304,7 +305,7 @@ async function main(){
     if(htmlAt>=0){const next=args[htmlAt+1];
      if(next&&!next.startsWith('--')){htmlArg=path.resolve(next);args.splice(htmlAt,2);}
      else{htmlArg='';args.splice(htmlAt,1);}}
-    const boardName=flag('board')||null;
+    const mainBoard=args.includes('--main');const boardName=mainBoard?null:(flag('board')||'yomu');const appArg=flag('app');
     const outArg=flag('out'),connectionsArg=flag('connections'),layoutArg=flag('layout');
     const graphFile=outArg?path.resolve(outArg):file('lichtung/graph.json');
     const prior=fs.existsSync(graphFile)?json(graphFile):null;
@@ -326,8 +327,11 @@ async function main(){
      updated:synced.updated,uidNodes:synced.uidNodes,manualEdges:synced.manualEdges,
      connectionEdges:synced.connectionEdges,verifiedEdges:synced.verifiedEdges,
      candidateEdges:synced.candidateEdges,skippedEdges:synced.skippedEdges,
-     connectionsFile,
-     openWith:'用你的 Lichtung 本地网页打开该 graph.json 文件（导入/打开）；Lichtung 应用本体位置未找到，请提供它的路径，之后可做一键打开。'};
+     connectionsFile,boardId:synced.boardId,purpose:synced.purpose,
+     connectionsPreserved:synced.connectionsPreserved,
+     app:appArg?path.resolve(appArg):null,
+     openWith:(appArg?('打开 '+path.resolve(appArg)+'（Lichtung.html），Settings → Sync 连私库自动同步 lichtung/graph.json，或 Restore workspace 导入 '+graphFile)
+      :'打开你的 Lichtung.html 本地网页，Settings → Sync 连私库自动同步 lichtung/graph.json，或 Restore workspace 导入 '+graphFile)+'；白板：'+(synced.board||'主板')};
     if(htmlArg!==null){
      const frequency=await lichtungFrequencyRows(s);
      const stem=L.boardFileStem(boardName||'yomu');

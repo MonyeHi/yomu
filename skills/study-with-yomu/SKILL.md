@@ -44,9 +44,9 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### Lichtung 白板
 
-- `Y lichtung [--board 名称] [--out graph.json] [--connections 连接.json] [--html [网页.html]]` 把学习档案更新进 Lichtung 白板文件 `graph.json`（默认数据目录 `lichtung/graph.json`，`--out` 可改位置），返回 `file` 路径与打开方式：用用户自己的 Lichtung 本地网页打开该文件；应用本体位置未找到时如实说明、请用户提供，不要生成独立网页替代。写前自动备份原文件（返回 `backup` 路径）。
-- 更新规则：按学习记录 ID（节点 `yomu.id`）匹配，刷新 title/reading/body/status 与 `yomu` 快照（含 `graphMapping` UID）；新记录新建节点排在已有内容下方；用户布局 x/y/w/h/color/children/ink/bin 与人工边原样保留。`--board 名称` 时更新 `graph.boards[]` 中的命名 board（没有则新建），不带则更新主 graph。停用（contextEnabled=false）记录不上板，已有节点不删。命令只读档案，不改学习记录。
-- 连线写入 `edges`（`[from,to,label,style,meta]`）：来源依次 `--connections`、环境变量 `YOMU_CONNECTIONS`、数据目录 `lichtung/graph-connections.json`、`~/workspace/yomu-knowledge-engine/graph-connections.json`。图谱边 verified 用 plain，candidate 与 derived 独有边用 dash，label=kind，meta 带 tier/score/证据；本命令此前写的边（meta.source=yomu-connections）整批替换，人工边不动。
+- `Y lichtung [--board 名称|--main] [--app Lichtung.html] [--out graph.json] [--connections 连接.json] [--html [网页.html]]` 把学习档案更新进 Lichtung 白板文件 `graph.json`（默认数据目录 `lichtung/graph.json`，`--out` 可改位置），默认白板名 `yomu`（`graph.boards[]` 中，没有则新建并补 `boardId`/`purpose`），`--board 名称` 指定其它白板，`--main` 更新主 graph。返回 `file`、`board`、`boardId` 与打开步骤：打开用户自己的 Lichtung.html 本地网页，Settings → Sync 连私库自动同步 `lichtung/graph.json`，或 Restore workspace 导入该文件；`--app 路径` 可带上本体路径。不要生成独立网页替代。写前自动备份原文件（返回 `backup` 路径）。
+- 更新规则：按学习记录 ID（节点 `yomu.id`）匹配，刷新 title/reading/body/status 与 `yomu` 快照（含 `graphMapping` UID）；新记录新建节点排在已有内容下方；用户布局 x/y/w/h/color/children/ink/bin 与人工边原样保留。默认更新名为 `yomu` 的 board，`--board 名称` 更新指定命名 board（没有则新建并补 boardId/purpose），`--main` 更新主 graph。停用（contextEnabled=false）记录不上板，已有节点不删。命令只读档案，不改学习记录。
+- 连线写入 `edges`（`[from,to,label,style,meta]`）：来源依次 `--connections`、环境变量 `YOMU_CONNECTIONS`、数据目录 `lichtung/graph-connections.json`、`~/workspace/yomu-knowledge-engine/graph-connections.json`。图谱边 verified 用 plain，candidate 与 derived 独有边用 dash，label=kind，meta 带 tier/score/证据；有 connections 文件时本命令此前写的边（meta.source=yomu-connections）整批替换；connections 文件缺失时已有图谱/derived 边原样保留不清除，人工边不动。
 - `--html` 才额外生成独立单文件网页（旧行为，含筛选/缩放/拖拽与 Turso 词频标注，token 只从环境变量 `YOMU_TURSO_TOKEN` 读）；默认不生成。
 
 ### 语法 / 搭配 / 句型 / 表达：四类规范形
