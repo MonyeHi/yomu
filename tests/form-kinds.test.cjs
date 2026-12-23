@@ -7,15 +7,15 @@ test('normalizeForm strips concrete verbs, tense and politeness to canonical for
   assert.equal(C.normalizeForm('grammar','食べたいです'),'〜たい');
   assert.equal(C.normalizeForm('grammar','行かなければならなかった'),'〜なければならない');
   assert.equal(C.normalizeForm('grammar','V-て形＋いる'),'〜ている');
-  assert.equal(C.normalizeForm('pattern','〜たり〜たりする'),'〈V-た形〉り〈V-た形〉りする');
-  assert.equal(C.normalizeForm('pattern','N1はN2です'),'〈N1〉は〈N2〉です');
-  assert.equal(C.normalizeForm('expression','3本'),'〈数〉本');
-  assert.equal(C.normalizeForm('expression','4月1日'),'〈月〉月〈日〉日');
+  assert.equal(C.normalizeForm('pattern','〜たり〜たりする'),'〈VERB:た形〉り〈VERB:た形〉りする');
+  assert.equal(C.normalizeForm('pattern','N1はN2です'),'〈NOUN1〉は〈NOUN2〉です');
+  assert.equal(C.normalizeForm('expression','3本'),'〈NUM〉本');
+  assert.equal(C.normalizeForm('expression','4月1日'),'〈NUM〉月〈NUM〉日');
 });
 
 test('validateFormKind accepts the four canonical shapes and rejects structural mismatches',()=>{
   for(const [kind,form,fn] of [['grammar','〜ている'],['grammar','〜が','逆接'],['collocation','写真を撮る'],
-    ['collocation','〈N〉に乗る'],['pattern','〈N1〉は〈N2〉より〈A-い〉'],['expression','〈数〉本'],
+    ['collocation','〈NOUN〉に乗る'],['pattern','〈NOUN1〉は〈NOUN2〉より〈ADJ:い〉'],['expression','〈NUM〉本'],['expression','〈NUM〉月〈NUM〉日'],
     ['expression','お先に失礼します']])assert.equal(C.validateFormKind(kind,form,fn).ok,true,kind+' '+form);
   const bad=[['grammar','〜たり〜たりする','pattern'],['pattern','〜ている','grammar'],
     ['collocation','〜を撮る',null],['collocation','雨が降っています',null],['grammar','が',null],
@@ -26,7 +26,7 @@ test('validateFormKind accepts the four canonical shapes and rejects structural 
     if(suggested)assert.equal(check.suggestedKind,suggested,kind+' '+form);
   }
   assert.equal(C.inferFormKind('写真を撮る'),'collocation');
-  assert.equal(C.inferFormKind('〈数〉匹'),'expression');
+  assert.equal(C.inferFormKind('〈NUM〉匹'),'expression');
 });
 
 function analysisData(grammar){
@@ -41,14 +41,14 @@ test('analysis archives collocation, pattern and expression as distinct kinds',(
   const s=C.freshState(),p=C.makeMaterial('t','写真を撮りました。');s.materials.push(p);
   C.applyAnalysis(s,p,analysisData([
     {kind:'collocation',surface:'写真を撮りました',form:'写真を撮る',meaning:'拍照',explanation:'撮る与写真的固定搭配，本句礼貌过去形。'},
-    {kind:'pattern',surface:'写真を撮りました',form:'〈N1〉は〈N2〉です',meaning:'A是B',explanation:'框架示例。'},
-    {kind:'expression',surface:'写真',form:'〈数〉本',meaning:'数细长物',explanation:'三本读さんぼん。'},
-    {kind:'grammar',surface:'撮りました',form:'〜ます',connection:'V-ます形',meaning:'礼貌',explanation:'礼貌过去形。'}
+    {kind:'pattern',surface:'写真を撮りました',form:'〈NOUN1〉は〈NOUN2〉です',meaning:'A是B',explanation:'框架示例。'},
+    {kind:'expression',surface:'写真',form:'〈NUM〉本',meaning:'数细长物',explanation:'三本读さんぼん。'},
+    {kind:'grammar',surface:'撮りました',form:'〜ます',connection:'VERB:ます形',meaning:'礼貌',explanation:'礼貌过去形。'}
   ]),['s1'],{requireComplete:true,requireGrammar:true});
   const kinds=Object.fromEntries(s.learning.filter(x=>C.isFormKind(x.kind)).map(x=>[x.lemma,x.kind]));
   assert.equal(kinds['写真を撮る'],'collocation');
-  assert.equal(kinds['〈N1〉は〈N2〉です'],'pattern');
-  assert.equal(kinds['〈数〉本'],'expression');
+  assert.equal(kinds['〈NOUN1〉は〈NOUN2〉です'],'pattern');
+  assert.equal(kinds['〈NUM〉本'],'expression');
   assert.equal(kinds['〜ます'],'grammar');
   const collocation=s.learning.find(x=>x.kind==='collocation');
   assert.equal(collocation.pos,'搭配');assert.equal(collocation.sense,'');
@@ -70,7 +70,7 @@ test('invalid form retries three times in analyzeBatch, then waits in audit unar
   assert.equal(pending[0].kind,'grammar');
   assert.ok(pending[0].issues.some(x=>x.includes('pattern')));
   // User final decision: confirm with corrected kind/form, origin stays AI-generated.
-  const item=C.confirmFormAudit(s,pending[0].id,{kind:'pattern',form:'〈V-た形〉り〈V-た形〉りする'});
+  const item=C.confirmFormAudit(s,pending[0].id,{kind:'pattern',form:'〈VERB:た形〉り〈VERB:た形〉りする'});
   assert.equal(item.kind,'pattern');assert.equal(item.origin,'ai-generated');assert.equal(item.status,'learning');
   assert.equal(s.history.formAudit[0].status,'confirmed');
   assert.throws(()=>C.confirmFormAudit(s,pending[0].id),/已处理/);
@@ -80,7 +80,7 @@ test('chat learning update with invalid form goes to audit, not the archive',()=
   const s=C.freshState(),p=C.makeMaterial('t','雨が降っています。');s.materials.push(p);
   const changed=C.applyLearningUpdates(s,p,{learning_updates:[
     {kind:'collocation',surface:'雨が降っています',lemma:'雨が降っています',meaning:'下雨',status:'learning',confidence:.9,reason:'问了下雨的说法'},
-    {kind:'grammar',surface:'降っています',lemma:'〜ている',connection:'V-て形',meaning:'正在',status:'learning',confidence:.9,reason:'问了进行形'}
+    {kind:'grammar',surface:'降っています',lemma:'〜ている',connection:'VERB:て形',meaning:'正在',status:'learning',confidence:.9,reason:'问了进行形'}
   ]},'雨が降っています。是什么意思',{eventId:'e1'});
   assert.equal(changed,1);
   assert.equal(s.learning.some(x=>x.kind==='collocation'),false);
@@ -115,4 +115,51 @@ test('form never carries annotation; function field disambiguates identity',()=>
   const b=C.upsertLearning(s,{kind:'grammar',lemma:'〜が',function:'逆接',meaning:'转折'});
   assert.notEqual(a.id,b.id);assert.equal(a.lemma,'〜が');assert.equal(a.function,'主格');
   assert.equal(s.learning.filter(x=>x.lemma==='〜が').length,2);
+});
+
+test('UPOS slots validate; legacy slot and connection notation normalizes',()=>{
+  // New UPOS slot set, feature suffixes and numbering (number before feature).
+  for(const [kind,form] of [['grammar','〈ADJ:い〉くて'],['grammar','〈NOUN〉で'],
+    ['pattern','〈NOUN1〉は〈NOUN2〉より〈ADJ:い〉'],['pattern','〈VERB1:て形〉から〈VERB2:て形〉'],
+    ['pattern','〈PRON〉は〈PROPN〉へ〈VERB:辞書形〉'],['pattern','〈DET〉〈NOUN〉は〈ADV〉〈ADJ:な〉だ'],
+    ['pattern','〈NOUN〉〈ADP〉〈NOUN〉へ〈PART〉〈AUX〉'],['pattern','〈INTJ〉〈NOUN〉は〈CCONJ〉〈NOUN〉'],
+    ['pattern','〈NOUN〉が〈SCONJ〉〈VERB:ば形〉'],['collocation','〈NOUN〉に乗る'],
+    ['expression','〈NUM〉時〈NUM〉分']])
+    assert.equal(C.validateFormKind(kind,form).ok,true,kind+' '+form);
+  // Unknown tags and mismatched features are rejected, not silently kept.
+  for(const form of ['〈FOO〉は〈NOUN〉です','〈VERB:い〉くて','〈NOUN:て形〉は〈NOUN〉です','〈ADJ:て形〉は〈NOUN〉です'])
+    assert.equal(C.validateFormKind('pattern',form).ok,false,form);
+  assert.equal(C.validateFormKind('collocation','〈VERB〉に乗る').ok,false);
+  assert.equal(C.validateFormKind('expression','〈NOUN〉本').ok,false);
+  // Legacy bracketed and bare notation converts to UPOS slots.
+  assert.equal(C.normalizeForm('pattern','〈N1〉は〈N2〉より〈A-い〉'),'〈NOUN1〉は〈NOUN2〉より〈ADJ:い〉');
+  assert.equal(C.normalizeForm('pattern','〈V-た形〉り〈V-た形〉りする'),'〈VERB:た形〉り〈VERB:た形〉りする');
+  assert.equal(C.normalizeForm('collocation','〈N〉に乗る'),'〈NOUN〉に乗る');
+  assert.equal(C.normalizeForm('collocation','Nに乗る'),'〈NOUN〉に乗る');
+  assert.equal(C.normalizeForm('expression','〈数〉本'),'〈NUM〉本');
+  assert.equal(C.normalizeForm('expression','〈月〉月〈日〉日'),'〈NUM〉月〈NUM〉日');
+  assert.equal(C.normalizeForm('expression','〈時〉時〈分〉分'),'〈NUM〉時〈NUM〉分');
+  assert.equal(C.normalizeForm('grammar','〈A-い〉くて'),'〈ADJ:い〉くて');
+  assert.equal(C.normalizeForm('grammar','A-なで'),'〈ADJ:な〉で');
+  assert.equal(C.normalizeForm('grammar','〈V-ない形〉でください'),'〜ないでください');
+  assert.equal(C.normalizeForm('pattern','V-ば形V-辞書形ほど'),'〈VERB:ば形〉〈VERB:辞書形〉ほど');
+  assert.equal(C.inferFormKind('〈数〉匹'),'expression');
+  // connection: UPOS form without brackets; legacy values convert.
+  assert.equal(C.normalizeConnection('V-て形'),'VERB:て形');
+  assert.equal(C.normalizeConnection('V-ます形'),'VERB:ます形');
+  assert.equal(C.normalizeConnection('N'),'NOUN');
+  assert.equal(C.normalizeConnection('A-い'),'ADJ:い');
+  assert.equal(C.normalizeConnection('A-な'),'ADJ:な');
+  assert.equal(C.normalizeConnection('数'),'NUM');
+  assert.equal(C.normalizeConnection('VERB:て形'),'VERB:て形');
+  assert.equal(C.normalizeConnection('普通形'),'普通形');
+  // Ingestion paths convert connection too (analysis/chat/audit/manual).
+  const s=C.freshState();
+  const item=C.upsertLearning(s,{kind:'grammar',lemma:'〜ている',connection:'V-て形',meaning:'正在'});
+  assert.equal(item.connection,'VERB:て形');
+  const entry=C.addFormAudit(s,{kind:'grammar',form:'〜たい',connection:'V-ます形',meaning:'想'},['示例'],'test');
+  assert.equal(entry.connection,'VERB:ます形');
+  // Old and new slot spellings share one identity key.
+  assert.equal(C.itemKey({kind:'pattern',lemma:'〈N1〉は〈N2〉です'}),
+    C.itemKey({kind:'pattern',lemma:'〈NOUN1〉は〈NOUN2〉です'}));
 });

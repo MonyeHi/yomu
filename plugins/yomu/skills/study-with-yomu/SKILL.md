@@ -25,7 +25,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 ### 聊天学习存档
 
 - 聊天里的学习默认全部存进档案再同步，不用每次问。关键问答用 `Y ask` / `Y answer` 写成对话（每句一个 thread）；单词/语法用 `Y save-record` 定状态：学习者自己答对的标 `known`（已掌握），问过、纠错过、新教的标 `learning`（学习中），只出现过没问过的标 `encountered`（已遇见）；不因讲解推断掌握。
-- `save-record` 前先 `Y lookup`，有记录就按 ID 编辑，勿建重复；语法义项 `kind='grammar'`，`sense` 留空，含义写进 `meaning`。
+- `save-record` 前先 `Y lookup`，有记录就按 ID 编辑，勿建重复；形式类义项按四类规范形给 `kind`（grammar/collocation/pattern/expression），`lemma` 写规范形，`sense` 留空，含义写进 `meaning`。
 
 ### 查询命令（只读本地档案）
 
@@ -40,10 +40,10 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 生成注释、回答学习更新、`save-record` 建档时，形式类条目分四类，`kind` 与规范形 `form`（存档 `lemma`）必须配套，应用会先归一化再用 regex 校验结构：
 
-- `grammar` 语法点：单宿主功能尾巴，如 `〜ている`、`〜たい`、`〜が`；接续写 `connection`（如 `V-て形`）。form 严禁括注；同形多功能用独立 `function` 字段消歧（日语术语枚举：主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件等，单个助词必填），如 form `〜が` + function `主格` 与 function `逆接` 是两条，身份由 form+function 区分，说明写 explanation。
-- `collocation` 搭配：具体实词的习惯组合，如 `写真を撮る`、`雨が降る`、`気をつける`；动词辞书形，不带 `〜`；名词开放时恰一个 `〈N〉`（`〈N〉に乗る`）并在 meaning 注明名词范围。
-- `pattern` 句型：双槽位以上框架，如 `〈N1〉は〈N2〉です`、`〈V-た形〉り〈V-た形〉りする`；槽位只用 `〈N〉〈N1〉〈N2〉〈V-辞書形〉〈V-て形〉〈V-た形〉〈V-ない形〉〈V-ば形〉〈V-ます形〉〈A-い〉〈A-な〉〈数〉`。
-- `expression` 表达：数字日期量词读法与套语，如 `〈数〉本`、`〈月〉月〈日〉日`、`お先に失礼します`；form 不写具体数字。
+- `grammar` 语法点：单宿主功能尾巴，如 `〜ている`、`〜たい`、`〜が`；接续写 `connection`，用 UPOS 记法不带 `〈〉`（如 `VERB:て形`、`NOUN`、`ADJ:い`；旧值 `V-て形`/`N`/`A-い` 会自动转换）。form 严禁括注；同形多功能用独立 `function` 字段消歧（日语术语枚举：主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件等，单个助词必填），如 form `〜が` + function `主格` 与 function `逆接` 是两条，身份由 form+function 区分，说明写 explanation。
+- `collocation` 搭配：具体实词的习惯组合，如 `写真を撮る`、`雨が降る`、`気をつける`；动词辞书形，不带 `〜`；名词开放时恰一个 `〈NOUN〉`（`〈NOUN〉に乗る`）并在 meaning 注明名词范围。
+- `pattern` 句型：双槽位以上框架，如 `〈NOUN1〉は〈NOUN2〉です`、`〈VERB:た形〉り〈VERB:た形〉りする`；槽位词类用 UD UPOS 标签 `〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉`，活用形作特征后缀 `〈VERB:辞書形〉〈VERB:て形〉〈VERB:た形〉〈VERB:ない形〉〈VERB:ば形〉〈VERB:ます形〉〈ADJ:い〉〈ADJ:な〉`，同类多槽位编号在标签后、特征前（`〈NOUN1〉〈NOUN2〉`、`〈VERB1:て形〉`）。旧标记 `〈N〉〈N1〉〈V-て形〉〈A-い〉〈数〉` 与裸 `N`/`V-て形` 归一化时自动转新标记，但生成时直接写新标记。
+- `expression` 表达：数字日期量词读法与套语，如 `〈NUM〉本`、`〈NUM〉月〈NUM〉日`、`お先に失礼します`；数字槽位一律 `〈NUM〉`，月/日等单位字是固定材料，form 不写具体数字。
 
 判定顺序：数字/套语→expression；具体实词抽掉就不成立→collocation（`雨が降る` 是搭配，不是主格语法）；槽位≥2→pattern（`〜たり〜たりする` 不是 grammar）；其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（`読んでいました`→`〜ている`、`撮りました`→`写真を撮る`），无空格、标点、中文说明与括注，异形写 explanation 不并列；`surface` 才是原文片段。旧 `grammar` 记录不自动改类。
 

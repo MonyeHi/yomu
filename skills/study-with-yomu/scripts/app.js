@@ -36,7 +36,7 @@ PROMPTS.analysis+=' 每句 grammar 必须返回至少1项真实语法点，包�
 PROMPTS.chat+=' 当前用法与 grammar 候选相同，仅中文措辞或接续写法不同，学习更新必须复用 learning_ref 及原语法名称；不同语法功能仍分别处理。';
 PROMPTS.learning+=' 语法候选也可能是结构、活用的模糊匹配，不代表本句一定使用。功能相同的已有语法返回 learning_ref 和原名称，不能仅因中文解释换词另建语法。';
 const V20_PROMPTS={...PROMPTS};
-const FORM_KIND_RULES=' 形式类条目必须分四类并给规范形 form：grammar 语法点=单宿主功能尾巴（〜ている、〜たい、〜が，接续写 connection 如 V-て形）；collocation 搭配=具体实词习惯组合（写真を撮る、雨が降る，动词辞书形，不带〜，名词开放时恰一个〈N〉并注明范围）；pattern 句型=双槽位以上框架（〈N1〉は〈N2〉です、〈V-た形〉り〈V-た形〉りする）；expression 表达=数字量词读法与套语（〈数〉本、〈月〉月〈日〉日、お先に失礼します）。判定顺序：数字套语→expression，具体实词抽掉就不成立→collocation，槽位≥2→pattern，其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（読んでいました→〜ている、撮りました→写真を撮る），纯日语加槽位标记，无空格标点中文说明，form 严禁括注；同形多功能用独立 function 字段消歧（日语术语枚举：主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件/主題/対比/引用/接続/進行/結果，单个助词必填），如 form「〜が」function「逆接」与 form「〜が」function「主格」是两条；异形与说明写 explanation 不并列。雨が降る是搭配不是主格语法；〜たり〜たりする是pattern。';
+const FORM_KIND_RULES=' 形式类条目必须分四类并给规范形 form：grammar 语法点=单宿主功能尾巴（〜ている、〜たい、〜が，接续写 connection 如 VERB:て形）；collocation 搭配=具体实词习惯组合（写真を撮る、雨が降る，动词辞书形，不带〜，名词开放时恰一个〈NOUN〉并注明范围）；pattern 句型=双槽位以上框架（〈NOUN1〉は〈NOUN2〉です、〈VERB:た形〉り〈VERB:た形〉りする）；expression 表达=数字量词读法与套语（〈NUM〉本、〈NUM〉月〈NUM〉日、お先に失礼します）。槽位词类用 UD UPOS 标签〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉，活用形作特征后缀〈VERB:て形〉〈VERB:辞書形〉〈VERB:た形〉〈VERB:ない形〉〈VERB:ば形〉〈VERB:ます形〉〈ADJ:い〉〈ADJ:な〉，同类多槽位编号在标签后、特征前如〈NOUN1〉〈NOUN2〉〈VERB1:て形〉；日期单位是固定材料，数字槽位一律〈NUM〉（〈NUM〉月〈NUM〉日）。判定顺序：数字套语→expression，具体实词抽掉就不成立→collocation，槽位≥2→pattern，其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（読んでいました→〜ている、撮りました→写真を撮る），纯日语加槽位标记，无空格标点中文说明，form 严禁括注；同形多功能用独立 function 字段消歧（日语术语枚举：主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件/主題/対比/引用/接続/進行/結果，单个助词必填），如 form「〜が」function「逆接」与 form「〜が」function「主格」是两条；异形与说明写 explanation 不并列。雨が降る是搭配不是主格语法；〜たり〜たりする是pattern。';
 PROMPTS.analysis+=FORM_KIND_RULES+' 每句 grammar 数组每项必须带 kind 与 form。';
 PROMPTS.chat+=FORM_KIND_RULES;
 PROMPTS.learning+=FORM_KIND_RULES+' learning_updates 的 kind 用 vocabulary/grammar/collocation/pattern/expression，形式类 lemma 写规范形。';
@@ -81,10 +81,37 @@ const FORM_KINDS=['grammar','collocation','pattern','expression'];
 const KIND_LABELS={vocabulary:'词汇',grammar:'语法',collocation:'搭配',pattern:'句型',expression:'表达'};
 const isFormKind=kind=>FORM_KINDS.includes(kind);
 const normalizeKind=(kind,fallback='vocabulary')=>kind==='vocabulary'||isFormKind(kind)?kind:fallback;
-const FORM_SLOT=/〜|〈(?:N[12]?|V-(?:辞書形|て形|た形|ない形|ば形|ます形)|A-(?:い|な)|数|月|日|時|分|年)〉/gu;
+const FORM_UPOS=['NOUN','VERB','ADJ','ADP','AUX','ADV','PRON','NUM','DET','PART','PROPN','CCONJ','SCONJ','INTJ'];
+const FORM_SLOT=/〜|〈(?:VERB\d?:(?:辞書形|て形|た形|ない形|ば形|ます形)|ADJ\d?:(?:い|な)|(?:NOUN|VERB|ADJ|ADP|AUX|ADV|PRON|NUM|DET|PART|PROPN|CCONJ|SCONJ|INTJ)\d?)〉/gu;
+const FORM_SLOT_ONLY=/^〈(?:VERB\d?:(?:辞書形|て形|た形|ない形|ば形|ます形)|ADJ\d?:(?:い|な)|(?:NOUN|VERB|ADJ|ADP|AUX|ADV|PRON|NUM|DET|PART|PROPN|CCONJ|SCONJ|INTJ)\d?)〉$/u;
+// Legacy slot notation -> UPOS slots. Pure notation conversion (no kind
+// semantics), so identity keys can use it to match old and new spellings.
+function convertFormSlots(form){
+  return String(form||'')
+    .replace(/〈V[-:](辞書形|辞书形|て形|た形|ない形|ば形|ます形)〉/gu,(_,f)=>'〈VERB:'+f.replace('辞书形','辞書形')+'〉')
+    .replace(/〈A[-:](い|な)〉/gu,'〈ADJ:$1〉')
+    .replace(/〈N(\d?)〉/g,'〈NOUN$1〉').replace(/〈V(\d?)〉/g,'〈VERB$1〉').replace(/〈A(\d?)〉/g,'〈ADJ$1〉')
+    .replace(/〈数〉/g,'〈NUM〉')
+    .replace(/〈(月|日|時|分|年)〉\1?/gu,'〈NUM〉$1')
+    .replace(/〈(VERB|ADJ)(\d?)[-](辞書形|て形|た形|ない形|ば形|ます形|い|な)〉/gu,'〈$1$2:$3〉')
+    .replace(/〈([a-z]+)(\d?)(?::([^〉]*))?〉/g,(m,tag,n,feat)=>FORM_UPOS.includes(tag.toUpperCase())?'〈'+tag.toUpperCase()+n+(feat?':'+feat:'')+'〉':m);
+}
+// connection takes the same UPOS notation without 〈〉: VERB:て形, NOUN, ADJ:い.
+// Legacy values (V-て形, N, A-い, 数, 動詞て形...) convert automatically;
+// non-UPOS values such as 普通形 pass through unchanged.
+function normalizeConnection(value){
+  let v=str(value,60).normalize('NFKC').trim().replace(/^〈|〉$/g,'');
+  if(!v)return '';
+  v=v.replace(/(?:動詞|动词|VERB|V)(?:の)?[-・:]?(辞書形|辞书形|て形|た形|ない形|ば形|ます形)/gu,(_,f)=>'VERB:'+f.replace('辞书形','辞書形'))
+     .replace(/(?:形容詞|形容词|ADJ|A)[-・:]?(い|な)(?:（(?:词干|語幹)）)?/gu,'ADJ:$1');
+  const whole={N:'NOUN',V:'VERB',A:'ADJ','数':'NUM','名詞':'NOUN','名词':'NOUN','動詞':'VERB','动词':'VERB','形容詞':'ADJ','形容词':'ADJ','副詞':'ADV','副词':'ADV','代名詞':'PRON','代词':'PRON','助詞':'PART','助词':'PART','助動詞':'AUX','助动词':'AUX','接続詞':'CCONJ','连词':'CCONJ','感動詞':'INTJ','叹词':'INTJ','連体詞':'DET','连体词':'DET','固有名詞':'PROPN','专有名词':'PROPN'};
+  if(whole[v])return whole[v];
+  const numbered=v.match(/^N(\d)$/);if(numbered)return 'NOUN'+numbered[1];
+  return v;
+}
 const formSlotCount=form=>(String(form||'').match(FORM_SLOT)||[]).length;
 const FORM_TAILS=['なければならない','なければいけない','なければなりません','てもかまいません','ことができる','ようになる','ようにする','てはいけない','てもいい','てしまう','ておく','てある','てみる','ている','つもりだ','はずだ','たい','ます','です'];
-const FORM_KNOWN_PATTERNS={'〜たり〜たりする':'〈V-た形〉り〈V-た形〉りする','〜は〜です':'〈N1〉は〈N2〉です','〜も〜も':'〜も〜も','〜ば〜ほど':'〈V-ば形〉〈V-辞書形〉ほど'};
+const FORM_KNOWN_PATTERNS={'〜たり〜たりする':'〈VERB:た形〉り〈VERB:た形〉りする','〜は〜です':'〈NOUN1〉は〈NOUN2〉です','〜も〜も':'〜も〜も','〜ば〜ほど':'〈VERB:ば形〉〈VERB:辞書形〉ほど'};
 const FORM_FUNCTIONS=['主格','逆接','時','方向','目的','比況','名詞化','手段','場所','対象','原因','条件','主題','対比','引用','接続','進行','結果','譲歩','列挙','推量','意志','願望','許可','禁止','義務','可能','受身','使役','授受','変化','程度','限定','例示','並列','選択','起点','終点','経由','相手','材料','道具','資格','状態','習慣','経験','完了','継続','開始','終了','根拠','継起','断定','要求','依頼'];
 const FORM_FUNCTION_ALIASES={转折:'逆接',轉折:'逆接',让步:'譲歩',時間:'時',时间:'時',比喻:'比況',比况:'比況',名词化:'名詞化',地点:'場所',场所:'場所',对象:'対象',宾格:'対象',话题:'主題',主题:'主題',对比:'対比',连接:'接続',进行:'進行',结果:'結果',列举:'列挙',愿望:'願望',许可:'許可',义务:'義務',被动:'受身',变化:'変化',并列:'並列',选择:'選択',终点:'終点',经由:'経由',状态:'状態',习惯:'習慣',经验:'経験',完成:'完了',持续:'継続',开始:'開始',结束:'終了',持续:'継続',状态持续:'継続',结果状态的持续:'結果',状态:'状態',依据:'根拠',共同对象:'相手',先后动作:'継起',要求:'要求',请求内容:'依頼',被动持续:'受身',名词句:'名詞化',原因:'原因',条件:'条件',目的:'目的',方向:'方向',手段:'手段',主格:'主格',主语:'主格',主語:'主格'};
 function normalizeFunction(value){const v=str(value,40).normalize('NFKC').trim();return FORM_FUNCTION_ALIASES[v]||(FORM_FUNCTIONS.includes(v)?v:'');}
@@ -100,12 +127,16 @@ function normalizeForm(kind,rawForm){
   form=form.replace(/[*`#|]/g,'').replace(/\s+/g,'').replace(/[〜～~]/g,'〜').replace(/\.{3,}|…+|＿{2,}|_{2,}/g,'〜');
   form=form.split(/[／/]/u)[0];
   if(FORM_KNOWN_PATTERNS[form])form=FORM_KNOWN_PATTERNS[form];
-  // Slot notation variants -> typed slots.
-  form=form.replace(/(?<![A-Za-z〈])(?:動詞|动词|V)(?:の)?[-・]?(辞書形|辞书形|て形|た形|ない形|ば形|ます形)/gu,(_,f)=>'〈V-'+f.replace('辞书形','辞書形')+'〉')
+  // Slot notation variants -> UPOS slots (legacy 〈N〉〈V-て形〉〈A-い〉〈数〉
+  // and bare N / V-て形 included).
+  form=convertFormSlots(form);
+  form=form.replace(/(?<![A-Za-z〈])(?:動詞|动词|VERB|V)(?:の)?[-・:]?(辞書形|辞书形|て形|た形|ない形|ば形|ます形)/gu,(_,f)=>'〈VERB:'+f.replace('辞书形','辞書形')+'〉')
+    .replace(/(?<![A-Za-z〈])(?:ADJ|A)[-・:](い|な)(?![い〉])/gu,'〈ADJ:$1〉')
     .replace(/\[〈/g,'〈').replace(/〉\]/g,'〉').replace(/[＋+]/g,'');
-  if(kind==='pattern'||kind==='expression')form=form.replace(/(?<![A-Za-z〈])N([12])(?![A-Za-z0-9〉])/g,'〈N$1〉').replace(/(?<![A-Za-z〈])N(?![A-Za-z0-9〉])/g,'〈N〉');
+  form=form.replace(/(?<![A-Za-z〈])N([12])(?![A-Za-z0-9〉])/g,'〈NOUN$1〉').replace(/(?<![A-Za-z〈])N(?![A-Za-z0-9〉])/g,'〈NOUN〉');
+  if(kind==='pattern')form=form.replace(/(?<![A-Za-z〈])V(?![A-Za-z0-9〉-])/g,'〈VERB〉').replace(/(?<![A-Za-z〈])A(?![A-Za-z0-9〉-])/g,'〈ADJ〉');
   if(kind==='grammar'){
-    form=form.replace(/^〈V-(辞書形|て形|た形|ない形|ば形|ます形)〉/u,(_,f)=>'〜'+({辞書形:'',て形:'て',た形:'た',ない形:'ない',ば形:'ば',ます形:''}[f]));
+    form=form.replace(/^〈VERB(?::(辞書形|て形|た形|ない形|ば形|ます形))?〉/u,(_,f)=>'〜'+({辞書形:'',て形:'て',た形:'た',ない形:'ない',ば形:'ば',ます形:''}[f]||''));
     // Inflected tails back to the canonical tail, then strip a concrete host.
     form=form.replace(/(?:ています|ていました|ていた|ていません|ていなかった|でいます|でいました|でいた|でいません)$/u,'ている')
       .replace(/(?:なければなりません|なければならなかった|なければいけません)$/u,'なければならない')
@@ -119,15 +150,15 @@ function normalizeForm(kind,rawForm){
   }
   if(kind==='pattern')form=form.replace(/でした$/u,'です').replace(/ました$/u,'ます');
   if(kind==='expression'){
-    form=form.replace(/[0-9０-９]+月[0-9０-９]+日/gu,'〈月〉月〈日〉日').replace(/[0-9０-９]+時[0-9０-９]+分/gu,'〈時〉時〈分〉分')
-      .replace(/[0-9０-９]+/g,'〈数〉')
-      .replace(/^[一二三四五六七八九十百千]+(?=(?:本|匹|日|年|歳|時|分|月|円|人|個|枚|台|杯|回|階|番|つ)$)/u,'〈数〉');
+    form=form.replace(/[0-9０-９]+月[0-9０-９]+日/gu,'〈NUM〉月〈NUM〉日').replace(/[0-9０-９]+時[0-9０-９]+分/gu,'〈NUM〉時〈NUM〉分')
+      .replace(/[0-9０-９]+/g,'〈NUM〉')
+      .replace(/^[一二三四五六七八九十百千]+(?=(?:本|匹|日|年|歳|時|分|月|円|人|個|枚|台|杯|回|階|番|つ)$)/u,'〈NUM〉');
   }
   return form;
 }
 function inferFormKind(rawForm){
   const form=normalizeForm('pattern',rawForm);
-  if(/〈(?:数|月|日|時|分|年)〉/u.test(form)||/^[0-9０-９一二三四五六七八九十]+(?:本|匹|日|年|歳|時|分|月|円|人|個|枚|台|杯|回|階|番|つ)$/u.test(form))return 'expression';
+  if(/〈NUM〉/u.test(form)||/^[0-9０-９一二三四五六七八九十]+(?:本|匹|日|年|歳|時|分|月|円|人|個|枚|台|杯|回|階|番|つ)$/u.test(form))return 'expression';
   if(formSlotCount(form)>=2)return 'pattern';
   if(!form.includes('〜')&&!form.startsWith('〈')&&/(?:を|が|に|で|へ|と|から|まで)/u.test(form))return 'collocation';
   return 'grammar';
@@ -140,26 +171,27 @@ function validateFormKind(kind,rawForm,rawFunction=''){
   if(!isFormKind(kind))issues.push('kind 必须是 grammar、collocation、pattern、expression 之一。');
   if(!form)issues.push('form 为空。');
   if(form.length>40)issues.push('form 超过 40 字，应只写规范形，说明放 explanation。');
-  if(/[。．.、,，;；:：]/u.test(form))issues.push('form 不得含句读标点。');
-  if(/[0-9０-９]/u.test(bare))issues.push('form 不得含具体数字，数字槽位写〈数〉。');
-  if(/[A-Za-z]/u.test(bare))issues.push('form 的拉丁字母只能出现在〈〉槽位内，如〈V-て形〉、〈N1〉。');
+  if(/[。．.、,，;；]/u.test(form))issues.push('form 不得含句读标点。');
+  if(/[0-9０-９]/u.test(bare))issues.push('form 不得含具体数字，数字槽位写〈NUM〉。');
+  if(/[A-Za-z:]/u.test(bare))issues.push('form 的拉丁字母只能出现在〈〉槽位内，如〈VERB:て形〉、〈NOUN1〉。');
+  for(const slot of form.match(/〈[^〉]*〉/g)||[])if(!FORM_SLOT_ONLY.test(slot))issues.push('槽位 '+slot+' 不在 UPOS 槽位集内：词类用〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉，活用形作特征后缀如〈VERB:て形〉〈ADJ:い〉，编号在标签后、特征前如〈NOUN1〉。');
   if(/(?:的|了|吗|呢|动词|名词|形容词|表示|意思|用法|接续)/u.test(bare))issues.push('form 不得含中文说明与括注，功能写 function 字段，说明放 explanation。');
-  if(form&&!/^[\u3040-\u30ff\u3400-\u9fff々ー〜〈〉\-NVA12]+$/u.test(form))issues.push('form 只能含日文与槽位标记，严禁括注。');
+  if(form&&!/^[\u3040-\u30ff\u3400-\u9fff々ー〜〈〉:A-Z0-9]+$/u.test(form))issues.push('form 只能含日文与 UPOS 槽位标记，严禁括注。');
   if(kind==='grammar'){
-    if(slots!==1)issues.push('grammar 恰一个宿主槽位（〜或〈A-い〉等），当前 '+slots+' 个'+(slots>=2?'；多槽位框架应标 pattern。':'；宿主写〜，如〜ている。'));
+    if(slots!==1)issues.push('grammar 恰一个宿主槽位（〜或〈ADJ:い〉等），当前 '+slots+' 个'+(slots>=2?'；多槽位框架应标 pattern。':'；宿主写〜，如〜ている。'));
     if(slots===1&&!bare)issues.push('grammar 的〜后要有固定功能尾巴，如〜ている、〜たい。');
     if(/^〜[はがをにでへともやか]$/u.test(form)&&!fn)issues.push('单个助词须填 function 消歧，如 form「〜が」function「主格」或「逆接」。');
   }else if(kind==='collocation'){
-    if(form.includes('〜'))issues.push('collocation 不带〜，写具体实词搭配，如写真を撮る；名词开放时用恰一个〈N〉并在 meaning 注明范围。');
-    if(slots>1||(slots===1&&!form.startsWith('〈N〉')))issues.push('collocation 至多一个〈N〉槽位，其余必须是具体实词。');
+    if(form.includes('〜'))issues.push('collocation 不带〜，写具体实词搭配，如写真を撮る；名词开放时用恰一个〈NOUN〉并在 meaning 注明范围。');
+    if(slots>1||(slots===1&&!form.startsWith('〈NOUN〉')))issues.push('collocation 至多一个〈NOUN〉槽位，其余必须是具体实词。');
     if(form&&!/(?:を|が|に|で|へ|と|から|まで)/u.test(bare))issues.push('collocation 要含助词连接的具体搭配，如雨が降る、気をつける。');
     if(/(?:ます|ました|ません|ています|ていました|ていた)$/u.test(form))issues.push('collocation 的动词用辞书形，时态礼貌剥掉，如写真を撮る。');
   }else if(kind==='pattern'){
     if(slots<2)issues.push('pattern 至少两个槽位，当前 '+slots+' 个；单宿主功能尾巴应标 grammar，具体实词组合应标 collocation。');
-    if(slots>=2&&!bare)issues.push('pattern 槽位之间要有固定材料，如〈N1〉は〈N2〉です。');
+    if(slots>=2&&!bare)issues.push('pattern 槽位之间要有固定材料，如〈NOUN1〉は〈NOUN2〉です。');
   }else if(kind==='expression'){
-    if(form.includes('〜'))issues.push('expression 不带〜：数字类写〈数〉本，套语写整句固定形。');
-    if(slots&&!/^(?:〈(?:数|月|日|時|分|年)〉[\u3040-\u30ff\u3400-\u9fff々ー]*)+$/u.test(form))issues.push('expression 的数字类形如〈数〉本、〈月〉月〈日〉日。');
+    if(form.includes('〜'))issues.push('expression 不带〜：数字类写〈NUM〉本，套语写整句固定形。');
+    if(slots&&!/^(?:〈NUM〉[\u3040-\u30ff\u3400-\u9fff々ー]*)+$/u.test(form))issues.push('expression 的数字类形如〈NUM〉本、〈NUM〉月〈NUM〉日，单位字是固定材料。');
     if(!slots&&form.length<3)issues.push('expression 套语写整句固定形，如お先に失礼します；单词本身归 vocabulary。');
   }
   const suggested=issues.length?inferFormKind(form):kind;
@@ -170,7 +202,7 @@ function normalizeFormAudit(raw){
   const kind=normalizeKind(raw.kind,'grammar');
   return {id:str(raw.id,500)||uid(),at:str(raw.at,40)||now(),status:['pending','confirmed','rejected'].includes(raw.status)?raw.status:'pending',
     kind,form:str(raw.form||raw.lemma,120),surface:str(raw.surface,300),meaning:str(raw.meaning,700),explanation:str(raw.explanation,2500),
-    connection:str(raw.connection,60),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,example:str(raw.example,500),translation:str(raw.translation,700),
+    connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,example:str(raw.example,500),translation:str(raw.translation,700),
     jlpt:/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'',issues:arr(raw.issues).filter(x=>typeof x==='string').map(x=>x.slice(0,300)).slice(0,12),
     origin:str(raw.origin,60)||'ai-generated',source:str(raw.source,300),decidedAt:str(raw.decidedAt,40),recordId:str(raw.recordId,500)};
 }
@@ -203,7 +235,7 @@ function rejectFormAudit(s,id){
 function baseItemKey(item) {
   const lemma=str(item.lemma,120).normalize('NFKC');
   const reading=str(item.reading,120).normalize('NFKC')||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?lemma:'');
-  if(isFormKind(item.kind)){const split=splitFormFunction(item.lemma||item.form),fn=normalizeFunction(item.function)||split.function;return {grammar:'g',collocation:'c',pattern:'p',expression:'e'}[item.kind]+':'+split.form.normalize('NFKC').replace(/\s/g,'')+(fn?'|f:'+fn:'');}
+  if(isFormKind(item.kind)){const split=splitFormFunction(item.lemma||item.form),fn=normalizeFunction(item.function)||split.function;return {grammar:'g',collocation:'c',pattern:'p',expression:'e'}[item.kind]+':'+convertFormSlots(split.form.normalize('NFKC')).replace(/\s/g,'')+(fn?'|f:'+fn:'');}
   return 'v:' + [lemma, reading, posName(item.pos)].join('|');
 }
 function senseLabel(item) {return str(item.sense || item.meaning,160).normalize('NFKC').trim().replace(/\s+/g,' ');}
@@ -363,7 +395,7 @@ function normalizeGrammar(raw) {
   const kind=explicit==='vocabulary'?'vocabulary':isFormKind(explicit)?explicit:inferFormKind(raw?.form||raw?.lemma);
   const lemma=isFormKind(kind)?normalizeForm(kind,raw?.form||raw?.lemma):str(raw?.form||raw?.lemma,120),fn=isFormKind(kind)?(normalizeFunction(raw?.function)||splitFormFunction(raw?.form||raw?.lemma).function):'';
   return {kind,learningKind:kind,lemma,surface:str(raw?.surface,300),reading:'',pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw?.pos),
-    meaning:str(raw?.meaning,700),explanation:str(raw?.explanation,2500),example:str(raw?.example,500),connection:str(raw?.connection,60),function:fn,
+    meaning:str(raw?.meaning,700),explanation:str(raw?.explanation,2500),example:str(raw?.example,500),connection:normalizeConnection(raw?.connection),function:fn,
     translation:str(raw?.translation,700),learningId:str(raw?.learningId,500),manualSense:!!raw?.manualSense,jlpt:/^N[1-5]$/.test(raw?.jlpt)?raw.jlpt:''};
 }
 // These forms find candidates, not meanings. In particular, a shared spelling
@@ -457,7 +489,7 @@ function findLearning(s, itemOrId) {
   return s.learning.find(same);
 }
 function upsertLearning(s, raw, opts = {}) {
-  if(isFormKind(raw.kind)){const split=splitFormFunction(raw.lemma);raw={...raw,lemma:split.form,function:normalizeFunction(raw.function)||split.function};}
+  if(isFormKind(raw.kind)){const split=splitFormFunction(raw.lemma);raw={...raw,lemma:split.form,function:normalizeFunction(raw.function)||split.function,connection:normalizeConnection(raw.connection)};}
   if (!raw.lemma || !hasLetters(raw.lemma)) return null;
   if(isLearningSuppressed(s,raw))return null;
   const key = itemKey(raw);
@@ -729,7 +761,7 @@ function applyLearningUpdates(s,p,data,evidenceText,{refs={},eventId='',allow=tr
     const surface=str(raw.surface,300),reason=str(raw.reason,600);
     if(!surface||!evidenceText.includes(surface)||!raw.lemma||raw.status!=='learning'||!reason||num(raw.confidence,1)<0.5)continue;
     const kind=normalizeKind(raw.kind,'vocabulary');
-    let value={kind,lemma:isFormKind(kind)?normalizeForm(kind,raw.form||raw.lemma):str(raw.lemma,120),reading:str(raw.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),explanation:str(raw.explanation,1500),connection:str(raw.connection,60),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,surface};
+    let value={kind,lemma:isFormKind(kind)?normalizeForm(kind,raw.form||raw.lemma):str(raw.lemma,120),reading:str(raw.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),explanation:str(raw.explanation,1500),connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,surface};
     if(isFormKind(kind)){const check=validateFormKind(kind,value.lemma,value.function);if(!check.ok){addFormAudit(s,{kind,form:value.lemma,surface,meaning:value.meaning,explanation:value.explanation,connection:value.connection,function:value.function},check.issues,'chat:'+eventId);continue;}}
     const referred=refs[raw.learning_ref]?findLearning(s,refs[raw.learning_ref]):null;
     if(referred){
@@ -1025,7 +1057,7 @@ function demoMaterial() {
     ],[{form:'〜ている',surface:'降っています',meaning:'正在做……；动作持续',explanation:'「降る」的て形是「降って」，接「います」表示雨正在下。「朝から」补充这个状态从早上就开始了。',example:'雨が降っています。',translation:'正在下雨。',jlpt:'N5'}]],
     ['いつもは自転車で駅まで行きますが、今日はバスに乗りました。','平时骑自行车去车站，不过今天坐了公交车。',[
       ['いつも','いつも','','','副词','平时；总是','N5'],['は','は','','','助词','提示对比话题','N5'],['自転車','自転車','じてんしゃ','じてんしゃ','名词','自行车','N5'],['で','で','','','助词','用……（交通工具）','N5'],['駅','駅','えき','えき','名词','车站','N5'],['まで','まで','','','助词','到……为止','N5'],['行きます','行く','いく','いきます','动词','去','N5'],['が','が','','','助词','不过；但是','N5'],['、'],['今日','今日','きょう','きょう','名词','今天','N5'],['は','は','','','助词','提示话题','N5'],['バス','バス','','','名词','公交车','N5'],['に','に','','','助词','表示乘坐的对象','N5'],['乗りました','乗る','のる','のりました','动词','乘坐（过去式）','N5'],['。']
-    ],[{kind:'grammar',form:'〈N〉で',function:'手段',connection:'N',surface:'自転車で',meaning:'用……；乘……',explanation:'这里的「で」表示交通方式。「自転車で行く」是骑自行车去。注意「バスに乗る」用「に」，因为「乗る」表示登上、乘坐交通工具。',example:'電車で会社に行きます。',translation:'乘电车去公司。',jlpt:'N5'},{kind:'grammar',form:'〜が',function:'逆接',connection:'普通形',surface:'行きますが',meaning:'虽然……，但是……',explanation:'连接前后两种不同的情况：平时骑车，今天却坐公交。「は」也帮助形成了「いつも」与「今日」的对比。',jlpt:'N5'}]],
+    ],[{kind:'grammar',form:'〈NOUN〉で',function:'手段',connection:'NOUN',surface:'自転車で',meaning:'用……；乘……',explanation:'这里的「で」表示交通方式。「自転車で行く」是骑自行车去。注意「バスに乗る」用「に」，因为「乗る」表示登上、乘坐交通工具。',example:'電車で会社に行きます。',translation:'乘电车去公司。',jlpt:'N5'},{kind:'grammar',form:'〜が',function:'逆接',connection:'普通形',surface:'行きますが',meaning:'虽然……，但是……',explanation:'连接前后两种不同的情况：平时骑车，今天却坐公交。「は」也帮助形成了「いつも」与「今日」的对比。',jlpt:'N5'}]],
     ['バスを待っている間、近くの店で温かいお茶を買いました。','在等公交的时候，我在附近的店里买了热茶。',[
       ['バス','バス','','','名词','公交车','N5'],['を','を','','','助词','提示动作对象','N5'],['待って','待つ','まつ','まって','动词','等待','N5'],['いる','いる','','','助动词','表示动作持续','N5'],['間','間','あいだ','あいだ','名词','期间','N4'],['、'],['近く','近く','ちかく','ちかく','名词','附近','N5'],['の','の','','','助词','连接修饰关系','N5'],['店','店','みせ','みせ','名词','店铺','N5'],['で','で','','','助词','表示动作发生的地点','N5'],['温かい','温かい','あたたかい','あたたかい','形容词','温暖的；热的','N5'],['お茶','お茶','おちゃ','おちゃ','名词','茶','N5'],['を','を','','','助词','提示动作对象','N5'],['買いました','買う','かう','かいました','动词','买（过去式）','N5'],['。']
     ],[{form:'〜ている間',surface:'待っている間',meaning:'在持续做……的期间',explanation:'「待っている」修饰名词「間」，整个短语表示等待公交的那段时间。「店で」中的「で」则表示买茶这个动作发生的地点。',example:'友達を待っている間、本を読みました。',translation:'等朋友的时候读了书。',jlpt:'N4'}]],
@@ -1647,7 +1679,7 @@ function disputeOutputReview(s,attemptId,reason='我想再确认这次判断'){c
 function outputReviewPayload(s,attempt){const task=outputStore(s).tasks.find(x=>x.id===attempt.taskId);return {task:{title:task?.title,instruction:task?.instruction,source_ja:task?.source_ja,requirements:task?.requirements,difficulty:task?.difficulty,type:task?.type},answer:attempt.answer,assistance:{max_hint_level:attempt.hintLevel,external_help:attempt.externalHelp,revision:attempt.revision,prior_feedback_seen:attempt.feedbackSeen},targets:attempt.targets.map(x=>({ref:x.ref,kind:x.kind,term:x.lemma,reading:x.reading,sense:x.sense||x.meaning,meaning:x.meaning})),...(attempt.disputed?{recheck_reason:attempt.disputeReason,previous_review:attempt.review}:{})};}
 function readingOutputContext(s,refs,maxItems=6){const rows=[];for(const [ref,id]of Object.entries(refs)){const item=findLearning(s,id);if(!item||item.contextEnabled===false)continue;const stats=outputStats(s,item.id);if(!stats.tasks&&!stats.unreviewed)continue;rows.push({ref,stats});}return rows.sort((a,b)=>Number(!!b.stats.lastErrorAt)-Number(!!a.stats.lastErrorAt)||b.stats.lastAt.localeCompare(a.stats.lastAt)).slice(0,maxItems).map(({ref,stats})=>[ref,'独立 '+stats.independentCorrect+'/'+stats.independent+'；借助提示 '+stats.assistedCorrect+'/'+stats.assisted+'；最近'+(stats.recent.at(-1)?.correct?'能表达':'有困难')+'；'+stats.lastAt.slice(0,10)]);}
 function createStarterOutput(s){
- const values=[{kind:'vocabulary',lemma:'私',reading:'わたし',pos:'代词',sense:'我',meaning:'我',jlpt:'N5'},{kind:'vocabulary',lemma:'学生',reading:'がくせい',pos:'名词',sense:'学生',meaning:'学生',jlpt:'N5'},{kind:'pattern',lemma:'〈N1〉は〈N2〉です',pos:'句型',meaning:'A是B；礼貌地介绍身份',jlpt:'N5'}],refs={},rows=[];
+ const values=[{kind:'vocabulary',lemma:'私',reading:'わたし',pos:'代词',sense:'我',meaning:'我',jlpt:'N5'},{kind:'vocabulary',lemma:'学生',reading:'がくせい',pos:'名词',sense:'学生',meaning:'学生',jlpt:'N5'},{kind:'pattern',lemma:'〈NOUN1〉は〈NOUN2〉です',pos:'句型',meaning:'A是B；礼貌地介绍身份',jlpt:'N5'}],refs={},rows=[];
  for(const [i,raw]of values.entries()){const item=upsertLearning(s,raw);if(!item)throw new Error('入门词组中有已移入回收站的条目，可先恢复它或添加自己的材料。');refs['O'+(i+1)]=item.id;rows.push(raw);}
  const task=makeOutputTask(s,{title:'介绍自己的身份',instruction:'用一句礼貌的日语说：“我是学生。”可以全部用假名写。',requirements:['先按题目给出的身份写一句就好。'],target_refs:['O2','O3'],hints:['“学生”的读音是 がくせい。','介绍身份可以用「AはBです」。は作为助词读 wa。','わたしは ____ です。请自己填入身份。']},{refs,rows,type:'translate',difficulty:1});task.starter=true;return task;
 }
@@ -1695,7 +1727,7 @@ function decisionDepthRequest(payload,question){
 }
 function parseDecisionDepth(data,minConfidence=.85){const row=data?.answers?.depth;if(row?.type!=='choice'||!['brief','standard','detailed'].includes(row.choice)||!Number.isFinite(row.confidence)||row.confidence<minConfidence||row.confidence>1)return null;return {depth:row.choice,confidence:row.confidence};}
 const Core={APP_ID,VERSION,PROMPTS,STATUS,freshState,makeMaterial,splitSentences,alignTokens,itemKey,findLearning,upsertLearning,creditSentence,markComplete,applyAnalysis,deleteMaterials,applyLearningUpdates,materialItems,stats,sanitizeState,mergeBackup,backupObject,buildReviewHTML,demoMaterial,estimateWords,countSentence,hasLetters,esc,dictionaryLinks,pickJapaneseVoice,speechChunks,chatHistory,cleanPassageHTML,tokenItem};
-Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues,FORM_KINDS,KIND_LABELS,isFormKind,normalizeKind,normalizeForm,inferFormKind,validateFormKind,FORM_FUNCTIONS,normalizeFunction,splitFormFunction,addFormAudit,confirmFormAudit,rejectFormAudit,normalizeFormAudit});
+Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues,FORM_KINDS,KIND_LABELS,FORM_UPOS,isFormKind,normalizeKind,normalizeForm,convertFormSlots,normalizeConnection,inferFormKind,validateFormKind,FORM_FUNCTIONS,normalizeFunction,splitFormFunction,addFormAudit,confirmFormAudit,rejectFormAudit,normalizeFormAudit});
 Object.assign(Core,{needsReadingReview,orderChatReplies,entryChatQuestions,questionForEvidence});
 Object.assign(Core,{setOutputAttemptStatus,assertDifferentOutputTask,continueReadingMaterial,OUTPUT_DEFAULTS,OUTPUT_TYPES,OUTPUT_VERDICTS,normalizeOutputPrefs,normalizeOutputData,mergeOutputData,outputStore,outputAttempts,outputStats,outputAbility,effectiveOutputDifficulty,outputCandidates,makeOutputTask,revealOutputHint,createOutputAttempt,parseOutputReview,applyOutputReview,disputeOutputReview,outputReviewPayload,readingOutputContext,createStarterOutput});
 Object.assign(Core,{displayRubyParts,annotationRubyIssues,grammarSourceSurface,isLearningSuppressed,learningRemoval,removeLearningRecords,restoreLearningRecord,repairLearningIdentities,auditLearningRecords,resetLearningData});

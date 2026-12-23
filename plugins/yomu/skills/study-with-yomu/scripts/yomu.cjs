@@ -185,7 +185,7 @@ async function main(){
    case 'ask':{const [pid,sid,q,tid]=args,p=loc(s.materials,pid),t=tid?loc(p.chats,tid):{sentenceId:sid==='-'?'':loc(p.sentences,sid).id,selection:'',messages:[]};const r=C.askChat(s,p,t,q);result={threadId:t.id,...C.agentRequest(s,r)};break;}
    case 'save-record':{const raw=json(args[0]),original=args[1]?loc(s.learning,args[1]):{};if(!raw||!(raw.lemma||original.lemma))throw Error('缺少 lemma');const item=C.saveManualLearning(s,{...original,...raw},{id:args[1]||null});if(typeof raw.contextEnabled==='boolean')C.setContextEnabled(item,raw.contextEnabled);result={id:item.id,kind:item.kind,lemma:item.lemma,sense:item.sense};break;}
    case 'audit':{
-    result=(s.history.formAudit||[]).filter(x=>x.status==='pending').map(x=>({id:x.id,kind:x.kind,form:x.form,function:x.function||'',surface:x.surface,meaning:x.meaning,issues:x.issues,source:x.source,at:x.at}));
+    result=(s.history.formAudit||[]).filter(x=>x.status==='pending').map(x=>({id:x.id,kind:x.kind,form:x.form,connection:x.connection||'',function:x.function||'',surface:x.surface,meaning:x.meaning,issues:x.issues,source:x.source,at:x.at}));
     mutate=false;break;
    }
    case 'audit-confirm':{

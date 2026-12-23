@@ -3,10 +3,10 @@
 新闻单例为格式示意。实际选材替换来源、发布日期、编号和正文，新闻编号用稳定的 ASCII 字母数字、下划线或连字符。对明文新闻包重复导入按文章 ID 去重。
 
 ```json
-{"format":"yomu-news","version":1,"id":"sample-neko","title":"ねこです","source":{"url":"https://example.org/source","publisher":"示例","published":"2026-01-01","edition":"adapted"},"text":"ねこです。","summary":"介绍一只猫。","sentences":[{"id":"s1","translation":"是猫。","tokens":[{"surface":"ねこ","lemma":"ねこ","reading":"ねこ","pos":"名词","sense":"猫","meaning":"猫"},{"surface":"です","lemma":"です","reading":"です","pos":"助动词","sense":"礼貌判断","meaning":"是"}],"grammar":[{"kind":"grammar","surface":"です","form":"〜です","connection":"N","meaning":"礼貌地说明身份或类别","explanation":"接在名词ねこ后，表示是猫。"}]}]}
+{"format":"yomu-news","version":1,"id":"sample-neko","title":"ねこです","source":{"url":"https://example.org/source","publisher":"示例","published":"2026-01-01","edition":"adapted"},"text":"ねこです。","summary":"介绍一只猫。","sentences":[{"id":"s1","translation":"是猫。","tokens":[{"surface":"ねこ","lemma":"ねこ","reading":"ねこ","pos":"名词","sense":"猫","meaning":"猫"},{"surface":"です","lemma":"です","reading":"です","pos":"助动词","sense":"礼貌判断","meaning":"是"}],"grammar":[{"kind":"grammar","surface":"です","form":"〜です","connection":"NOUN","meaning":"礼貌地说明身份或类别","explanation":"接在名词ねこ后，表示是猫。"}]}]}
 ```
 
-用 split 生成编号。文本与换行来自 text。每句每次出现的实词、功能词和数词都要有独立可点的 support。标点可以留给程序对齐。保留助词与连体词边界，例如「生まれました／が」「その／生活」。token.reading 是辞书形读音，furigana 为表层词读音，汉字加 ruby，如 東京 的 [["東","とう"],["京","きょう"]]；数字无注音，1933年 的 ruby 为 [["年","ねん"]]。每句有中文 translation 和至少一个真实形式类条目，包含 kind（grammar/collocation/pattern/expression）、规范形 form、原文 surface 或有序 anchors、meaning、explanation；grammar 另给 connection（如 V-て形）。四类判定与规范形见 SKILL.md「四类规范形」：〜ている 是 grammar，写真を撮る 是 collocation，〈N1〉は〈N2〉です 是 pattern，〈数〉本 是 expression。形式校验不合格会报错打回，修正最多三轮，仍失败进 audit 待用户终审。网页待办的 analysis 格式还允许引用其提供的 learning_ref；独立导入新闻包直接给 lemma、义项和语法表述。
+用 split 生成编号。文本与换行来自 text。每句每次出现的实词、功能词和数词都要有独立可点的 support。标点可以留给程序对齐。保留助词与连体词边界，例如「生まれました／が」「その／生活」。token.reading 是辞书形读音，furigana 为表层词读音，汉字加 ruby，如 東京 的 [["東","とう"],["京","きょう"]]；数字无注音，1933年 的 ruby 为 [["年","ねん"]]。每句有中文 translation 和至少一个真实形式类条目，包含 kind（grammar/collocation/pattern/expression）、规范形 form、原文 surface 或有序 anchors、meaning、explanation；grammar 另给 connection（UPOS 记法不带〈〉，如 VERB:て形、NOUN；旧值 V-て形/N/A-い 自动转换）。四类判定与规范形见 SKILL.md「四类规范形」：〜ている 是 grammar，写真を撮る 是 collocation，〈NOUN1〉は〈NOUN2〉です 是 pattern，〈NUM〉本 是 expression；槽位词类用 UD UPOS 标签〈NOUN〉〈VERB:て形〉〈ADJ:い〉〈NUM〉等，编号如〈NOUN1〉〈NOUN2〉。形式校验不合格会报错打回，修正最多三轮，仍失败进 audit 待用户终审。网页待办的 analysis 格式还允许引用其提供的 learning_ref；独立导入新闻包直接给 lemma、义项和语法表述。
 
 ### 逐句板书
 
