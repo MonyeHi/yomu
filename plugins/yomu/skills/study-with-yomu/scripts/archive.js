@@ -1,5 +1,5 @@
 function createYomuArchive(C) {
-  const historyKinds=['sentences','passages','chats','api','activity','senseMerges','senseAssignments','reviews','learningRemovals','finishHooks'];
+  const historyKinds=['sentences','passages','chats','api','activity','senseMerges','senseAssignments','reviews','learningRemovals','finishHooks','formAudit'];
   const kinds=new Set(['profile','preference','material','support','read','thread','message','learning','archive','task','attempt','output','request',...historyKinds.map(k=>'history-'+k)]);
   const prefKeys=['study','prompts','context','outputPrefs','autoLearn','codebook','fontSize','furigana','translations','hideKnown','readingOnly','speechProvider','speechVoiceURI','speechRate'];
   const safeKey=k=>typeof k==='string'&&!['__proto__','prototype','constructor'].includes(k);

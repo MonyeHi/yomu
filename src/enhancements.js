@@ -127,7 +127,7 @@ async function speakSystemJapanese(text){
 }
 function dictionaryHTML(text){return dictionaryLinks(text).map(link=>'<a class="resource-link" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.name)+icon('link')+'</a>').join('');}
 function mountEntryResources(item,raw){
-  const block='<div class="entry-resources"><button class="resource-speak" data-action="speak-entry">'+icon('volume')+(item.kind==='grammar'?'朗读例句':'日语发音')+'</button><div class="dictionary-links">'+dictionaryHTML(raw.lemma||item.lemma)+'</div></div>';
+  const block='<div class="entry-resources"><button class="resource-speak" data-action="speak-entry">'+icon('volume')+(isFormKind(item.kind)?'朗读例句':'日语发音')+'</button><div class="dictionary-links">'+dictionaryHTML(raw.lemma||item.lemma)+'</div></div>';
   $('.word-subtitle')?.insertAdjacentHTML('afterend',block);
   if(state.settings.speechProvider==='online')$('.entry-resources')?.insertAdjacentHTML('beforeend','<p class="entry-speech-info">在线发音 · '+ONLINE_TTS_CREDIT+'</p>');
 }
