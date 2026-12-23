@@ -42,6 +42,12 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 - `Y materials` 列全部文章，按最近阅读时间排。每行给编号、标题、创建时间、上次阅读时间、是否读完、已读数和总句数、第一句未读的编号。
 - 这些命令只读本地档案。阅读器上刚读过新内容时，按同步流程核对版本再查。使用档案自己的分句和已读判定。
 
+### Lichtung 白板
+
+- `Y lichtung [--board 名称] [--out 网页.html] [--layout 布局.json] [--connections 连接.json]` 把学习档案同步进 Lichtung 白板并生成单文件网页，直接把返回的 `file` 路径交付用户打开。默认白板名 `yomu`；白板不存在时自动新建，重复运行更新同一白板并保留已有布局，只给新节点排位。白板数据（含布局）在数据目录 `lichtung/<名称>.json`，网页默认同目录 `<名称>.html`，`--out` 可改网页位置。命令只读档案，不改学习记录。
+- 节点挂图谱 UID（`graphMapping.uid`，未映射的为空）、状态、类型、读音与释义；停用（contextEnabled=false）记录不上板。页面可缩放、拖拽平移与移动卡片，按状态/类型/连线类型筛选与搜索，点击卡片看连线证据；卡片位置保存在浏览器本机，「导出布局」下载的 JSON 用 `--layout` 合并回白板。
+- 连线来自同步缓存的 Lichtung connections、`--connections` 外部连接文件（边可用学习记录 ID 或 UID 引用），以及本地派生关系：成分、搭配、同词义项为已证（verified），派生、近义、建议连接、词频为候选（candidate，虚线），每条带证据文字，不把候选当事实讲解。环境变量 `YOMU_TURSO_TOKEN` 有 Turso 只读 token 时补词频标注与词频候选边，返回 `frequency` 状态（ok/no-token/no-uid/no-rows/error）；无 token 或查询失败照常生成其余部分。token 只从环境读，永不写文件。
+
 ### 语法 / 搭配 / 句型 / 表达：四类规范形
 
 生成注释、回答学习更新、`save-record` 建档时，形式类条目分四类，`kind` 与规范形 `form`（存档 `lemma`）必须配套，应用会先归一化再用 regex 校验结构：

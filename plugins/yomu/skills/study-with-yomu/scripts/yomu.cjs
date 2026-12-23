@@ -105,9 +105,39 @@ async function graphRecommendRows(s){
   return {rows:null,status:{status:'error',reason:String(error.message||error).replaceAll(token,'[token 已隐藏]').slice(0,200)}};
  }
 }
+// Frequency/register rows for every UID-mapped record, for the lichtung
+// board. Same token rules as graph recommend: environment only, never filed.
+async function lichtungFrequencyRows(s){
+ const token=process.env.YOMU_TURSO_TOKEN||'';
+ if(!token)return {rows:null,status:'no-token'};
+ const wordUids=[...new Set(s.learning.filter(x=>x.contextEnabled!==false)
+  .map(x=>x.graphMapping?.wordUid||String(x.graphMapping?.uid||'').split(':sense:')[0]).filter(Boolean))].slice(0,1600);
+ if(!wordUids.length)return {rows:null,status:'no-uid'};
+ const url=process.env.YOMU_TURSO_URL||'https://yomu-graph-monye.aws-ap-northeast-1.turso.io/v2/pipeline';
+ try{
+  const rows=[];
+  for(let i=0;i<wordUids.length;i+=200){
+   const chunk=wordUids.slice(i,i+200),marks=chunk.map(()=>'?').join(',');
+   const stmt={sql:'SELECT word_uid,kind,rank FROM frequency WHERE word_uid IN ('+marks+')',args:chunk.map(value=>({type:'text',value}))};
+   const response=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({requests:[{type:'execute',stmt},{type:'close'}]}),signal:AbortSignal.timeout(15000)});
+   if(!response.ok)throw Error('Turso 查询失败（'+response.status+'）');
+   const data=await response.json(),first=data.results?.[0];
+   if(first?.type==='error')throw Error('Turso 查询失败：'+String(first.error?.message||'').slice(0,200));
+   const result=first?.response?.result;if(!result)continue;
+   const cols=result.cols.map(c=>c.name);
+   for(const row of result.rows){
+    const cell=Object.fromEntries(row.map((c,j)=>[cols[j],c?.value??null]));
+    rows.push({word_uid:cell.word_uid,kind:cell.kind,rank:Number(cell.rank)});
+   }
+  }
+  return rows.length?{rows,status:'ok'}:{rows:null,status:'no-rows'};
+ }catch(error){
+  return {rows:null,status:'error',reason:String(error.message||error).replaceAll(token,'[token 已隐藏]').slice(0,200)};
+ }
+}
 async function main(){
  if(cmd==='sync-info')return syncInfo();
- if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
+ if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials | lichtung [--board NAME] [--out HTML] [--layout JSON] [--connections JSON]';}
  if(cmd==='reader'){if(!args[0])throw Error('请提供 HTML 输出路径');fs.copyFileSync(path.join(__dirname,'../assets/yomu.html'),args[0]);return path.resolve(args[0]);}
  if(cmd==='where')return shard(...args);
  if(cmd==='split')return C.makeMaterial('',read(args[0])).sentences.filter(x=>C.hasLetters(x.text)).map(({id,text})=>({id,text}));
@@ -253,6 +283,28 @@ async function main(){
    }
    case 'backup':write(path.resolve(args[0]),JSON.stringify({...C.backupObject(s),lastUpdate:A.latestUpdate(map)},null,2));return {file:path.resolve(args[0])};
    case 'review':{if(args[2]&&!['paper','indigo','bamboo'].includes(args[2]))throw Error('未知配色');write(path.resolve(args[1]),C.themedReview(s,loc(s.materials,args[0]),args[2]||s.settings.study.theme));return {file:path.resolve(args[1])};}
+   case 'lichtung':{
+    // Generate or update the named Lichtung board webpage from the archive.
+    // Board data (with layout) lives in <dir>/lichtung/<board>.json and the
+    // single-file page beside it; re-running updates the same board and
+    // keeps node positions. Read-only for the archive itself.
+    const L=require('./lichtung.js');
+    const boardName=flag('board','yomu')||'yomu',stem=L.boardFileStem(boardName);
+    const outArg=flag('out'),layoutArg=flag('layout'),connectionsArg=flag('connections');
+    const dataFile=file('lichtung/'+stem+'.json');
+    const htmlFile=outArg?path.resolve(outArg):file('lichtung/'+stem+'.html');
+    const prior=fs.existsSync(dataFile)?json(dataFile):null;
+    if(prior&&prior.format!=='yomu-lichtung-board')throw Error('已有同名文件不是 Lichtung 白板数据：'+dataFile);
+    const frequency=await lichtungFrequencyRows(s);
+    const board=L.buildBoard({name:boardName,learning:s.learning,connections:m.connections||null,
+     external:connectionsArg?json(path.resolve(connectionsArg)):null,
+     frequencyRows:frequency.rows,prior,layout:layoutArg?json(path.resolve(layoutArg)):null});
+    write(dataFile,JSON.stringify(board,null,2)+'\n');
+    write(htmlFile,L.renderBoardHtml(board));
+    result={board:boardName,created:!prior,file:htmlFile,dataFile,...board.stats,
+     frequency:frequency.status,...(frequency.reason?{frequencyReason:frequency.reason}:{}),updatedAt:board.updatedAt};
+    mutate=false;break;
+   }
    case 'sync':{
     const client=await connectArchive(m,args[0]);
     const out=await client.sync(map,m.hashes||{},(rows,owner)=>A.index(A.materialize(rows,s),owner,rows),undefined,m.connections);m.connections=out.connections;map=out.map;m.hashes=out.hashes;m.account=client.account;m.repo=client.name;m.lastSync={at:clock(),head:out.head};s=A.materialize(map,s);save(map,m,s);return {account:m.account,head:out.head,lastSyncedAt:m.lastSync.at,lastUpdate:A.latestUpdate(map),localPending:m.localPending};
