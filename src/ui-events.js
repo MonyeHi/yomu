@@ -5,6 +5,7 @@ function readSettingsForm(){
   sessionKey=String(f.get('apiKey')||'').trim();
   Object.assign(state.settings,{apiBase:base,model,rememberKey:f.has('rememberKey'),autoLearn:f.has('autoLearn')});
   rememberProvider('deepseek',sessionKey,f.has('rememberKey'));
+  if(f.has('tursoToken'))rememberGraphToken(String(f.get('tursoToken')||''));
   state.settings.context=normalizeContextConfig(Object.fromEntries(Object.keys(CONTEXT_DEFAULTS).map(k=>[k,f.get('context_'+k)??state.settings.context[k]])));
   for(const key of Object.keys(PROMPTS))state.settings.prompts[key]=String(f.get('prompt_'+key)||'').trim()||PROMPTS[key];
   persist();return true;
@@ -15,6 +16,7 @@ async function handleAction(action,el){
   if(await handleDecisionAction(action,el))return;
   if(await handleV15Action(action,el))return;
   switch(action){
+    case 'test-graph':await testGraphConnection();break;
     case 'new-material':newMaterialDialog();break;
     case 'reader-config':{ui.readerConfigOpen=!ui.readerConfigOpen;const panel=$('#reader-menu-config');if(panel)panel.hidden=!ui.readerConfigOpen;el.setAttribute('aria-expanded',String(ui.readerConfigOpen));break;}
     case 'show-reader-menu':setReaderMenuVisible(true);$('#reader-menu [data-action="reader-config"]')?.focus();break;

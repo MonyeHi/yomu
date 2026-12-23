@@ -27,6 +27,11 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 - 聊天里的学习默认全部存进档案再同步，不用每次问。关键问答用 `Y ask` / `Y answer` 写成对话（每句一个 thread）；单词/语法用 `Y save-record` 定状态：学习者自己答对的标 `known`（已掌握），问过、纠错过、新教的标 `learning`（学习中），只出现过没问过的标 `encountered`（已遇见）；不因讲解推断掌握。
 - `save-record` 前先 `Y lookup`，有记录就按 ID 编辑，勿建重复；形式类义项按四类规范形给 `kind`（grammar/collocation/pattern/expression），`lemma` 写规范形，`sense` 留空，含义写进 `meaning`。
 
+### 图谱词表与 UID 锁（网页端）
+
+- 网页端设置页可填 Turso 只读 token（仅存浏览器 localStorage，不进档案/备份/同步）。导入文章生成讲解前，网页端查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek；tokens 必须原样返回候选中的 `graph_uid`，应用校验三次，仍失败进 audit 待用户终审，不编造 UID、不直接建档。无 token 或查询失败时降级原流程。
+- 条目身份以图谱 UID 判定同一义项，`graphMapping.uid` 随档案保存；释义本身不改，讲解只能 minimal 改编；中文释义锁定，用户可改并标用户编辑。
+
 ### 查询命令（只读本地档案）
 
 - `Y unread [文章ID]` 返回当前文章的第一句未读：文章、标题、总句数、已读句号、第一句未读的编号和原文、未读数。不给 ID 时取最近在读的文章。已读按 history-sentences 判定，不看文章行上的 lastSentence（那一行可能滞后）。

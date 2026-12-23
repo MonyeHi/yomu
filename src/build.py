@@ -15,7 +15,7 @@ more = more.replace('/* OUTPUT_UI */', (root / 'output-ui.js').read_text())
 more = more.replace('/* RECORD_HEALTH_UI */', (root / 'record-health-ui.js').read_text())
 more = more.replace('/* V15_UI */', (root / 'v15-ui.js').read_text())
 more = more.replace('/* DECISION_UI */', (root / 'decision-ui.js').read_text())
-events = '\n'.join((root / f).read_text() for f in ['archive.js','github.js','device.js','exchange-ui.js','board-ui.js','ui-events.js'])
+events = '\n'.join((root / f).read_text() for f in ['archive.js','github.js','device.js','graph.js','exchange-ui.js','board-ui.js','ui-events.js'])
 ui = ui.replace('/* UI_MORE */', more.replace('/* UI_EVENTS */', events))
 script = core.replace('/* UI_CODE */', ui)
 # Keep the dev server's live-reload injector from mistaking HTML strings in the

@@ -163,3 +163,21 @@ test('UPOS slots validate; legacy slot and connection notation normalizes',()=>{
   assert.equal(C.itemKey({kind:'pattern',lemma:'〈N1〉は〈N2〉です'}),
     C.itemKey({kind:'pattern',lemma:'〈NOUN1〉は〈NOUN2〉です'}));
 });
+
+test('graph UID lock accepts candidate sense uid and audits invented uid',async()=>{
+  const candidates=[{surface:'写真',word_uid:'word:1',readings:['しゃしん'],senses:[{uid:'word:1:sense:1',gloss:'photograph',pos:'n'}]}];
+  const s=C.freshState(),p=C.makeMaterial('t','写真を撮りました。');s.materials.push(p);
+  const good=analysisData([{kind:'collocation',surface:'写真を撮りました',form:'写真を撮る',meaning:'拍照',explanation:'固定搭配。'}]);
+  good.sentences[0].tokens[0].graph_uid='word:1:sense:1';
+  C.applyAnalysis(s,p,good,['s1'],{requireComplete:true,requireGrammar:true,graphCandidates:candidates});
+  assert.equal(s.learning.find(x=>x.lemma==='写真').graphMapping.uid,'word:1:sense:1');
+
+  const s2=C.freshState(),p2=C.makeMaterial('t','写真を撮りました。');s2.materials.push(p2);
+  let calls=0;
+  const request=async()=>{calls++;const data=analysisData([{kind:'collocation',surface:'写真を撮りました',form:'写真を撮る',meaning:'拍照',explanation:'固定搭配。'}]);
+    data.sentences[0].tokens[0].graph_uid='word:999:sense:1';return data;};
+  const result=await C.analyzeBatch(s2,p2,['s1'],{request,wait:async()=>{},graphCandidates:candidates});
+  assert.equal(calls,3);assert.deepEqual(result.failed,['s1']);
+  const pending=s2.history.formAudit.filter(x=>x.status==='pending');
+  assert.equal(pending.length,1);assert.equal(pending[0].kind,'vocabulary');assert.equal(pending[0].form,'写真');
+});

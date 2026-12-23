@@ -266,7 +266,7 @@ function normalizeToken(raw) {
   const lemma = str(raw?.lemma || (hasLetters(surface) ? surface : ''), 120);
   const reading=str(raw?.reading,120)||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?lemma:'');
   return {surface, lemma, reading, furigana:str(raw?.furigana, 200), rubyParts:normalizeRubyParts(surface,raw?.rubyParts,raw?.ruby), pos:posName(raw?.pos),
-    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap};
+    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap, graphUid:str(raw?.graphUid||raw?.graph_uid,120)};
 }
 function normalizeRubyParts(surface,saved,input){
   const parts=[];let cursor=0;
@@ -473,7 +473,7 @@ function grammarSourceSurface(text,raw){
 }
 function tokenItem(t, sentence) {
   return {kind:normalizeKind(t.learningKind,'vocabulary'), lemma:t.lemma, reading:t.reading, pos:t.pos, meaning:t.meaning, sense:t.sense||t.meaning, jlpt:t.jlpt,
-    surface:t.surface, learningId:t.learningId||'', furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
+    surface:t.surface, learningId:t.learningId||'', graphUid:t.graphUid||'', furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
 }
 function needsReadingReview(record) {
   return !!record && record.status !== 'known' && record.seenCount >= 5;
@@ -514,6 +514,7 @@ function upsertLearning(s, raw, opts = {}) {
   if (opts.material && !item.sources.some(x => x.id === opts.material.id)) item.sources.push({id:opts.material.id, title:opts.material.title});
   if (opts.status && !item.manualStatus && opts.status !== 'known' && !(opts.status==='encountered'&&item.status!=='encountered')) item.status = opts.status;
   if (opts.evidence) item.evidence.push({at:time, type:opts.type || 'ai', text:str(opts.evidence, 600)});
+  if (raw.graphUid) item.graphMapping={uid:str(raw.graphUid,120),wordUid:str(raw.graphUid,120).split(':sense:')[0],source:'turso:yomu-graph',origin:'graph'};
   if (opts.confidence !== undefined) item.confidence = Math.min(1, num(opts.confidence, 1));
   item.updatedAt = time;
   return item;
@@ -581,7 +582,7 @@ function markComplete(s, p) {
 /* BOARD_FACTORY */
 const boardTools = typeof normalizeBoard === 'function' ? {BOARD_RULES,normalizeBoard,saveBoard,boardAudioKey,boardRequestFiles,drawcastBoard} : require('./board.js');
 
-function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false}={}) {
+function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false,graphCandidates=null}={}) {
   if (!data || !Array.isArray(data.sentences)) throw new Error('AI 返回的分析格式不完整，请重试。');
   const updates = [];
   for (const sid of requiredIds) {
@@ -605,6 +606,18 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
       if(record){const meaning=clean.meaning,explanation=clean.explanation;bindAnnotation(clean,record);clean.manualSense=false;if(!record.manualDefinition){clean.meaning=meaning;clean.explanation=explanation;}}
       return clean;
     });
+    if(graphCandidates){
+      const allowed=new Map();for(const c of graphCandidates){if(!allowed.has(c.surface))allowed.set(c.surface,new Set());for(const sense of c.senses)allowed.get(c.surface).add(sense.uid);}
+      for(const t of tokens){if(t.gap||!t.lemma)continue;
+        const options=new Set([...(allowed.get(t.lemma)||[]),...(allowed.get(t.surface)||[])]);
+        if(options.size&&!options.has(t.graphUid)){
+          const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」的 graph_uid '+(t.graphUid||'缺失')+' 不在图谱候选义项中。请从 graph_context 候选中选本句义项的 uid 原样返回，不得编造。');
+          error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,explanation:'图谱候选：'+[...options].join('、'),issues:[error.message],source:p.id+'/'+sid}];
+          throw error;
+        }
+        if(!options.size&&t.graphUid){const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」不在图谱候选中却返回了 graph_uid '+t.graphUid+'。查不到的词不要编造 UID，留空并进 audit。');error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,issues:[error.message],source:p.id+'/'+sid}];throw error;}
+      }
+    }
     const validGrammar=grammar.filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface));
     for(const t of tokens)if(!t.gap&&t.lemma){const item=findLearning(s,tokenItem(t));if(item?.manualDefinition)for(const key of ['lemma','reading','pos','sense','meaning','jlpt'])t[key]=item[key]||'';}
     for(const g of grammar){const item=findLearning(s,g);if(item?.manualDefinition)for(const key of ['lemma','meaning','explanation','jlpt'])g[key]=item[key]||'';}
@@ -785,6 +798,7 @@ function normalizeLearning(x) {
   const item = {kind,lemma:isFormKind(kind)?splitFormFunction(x?.lemma).form:str(x?.lemma,120),reading:str(x?.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(x?.pos),
     meaning:str(x?.meaning,1000),sense:isFormKind(kind)?'':str(x?.sense,160)||str(x?.meaning,160),legacySense:!isFormKind(kind)&&(x?.legacySense===true||!Object.hasOwn(x||{},'sense')),
     connection:str(x?.connection,60),function:normalizeFunction(x?.function)||(isFormKind(kind)?splitFormFunction(x?.lemma).function:''),origin:str(x?.origin,60),
+    graphMapping:x?.graphMapping?.uid?{uid:str(x.graphMapping.uid,120),wordUid:str(x.graphMapping.wordUid,120),source:str(x.graphMapping.source,80),origin:str(x.graphMapping.origin,60)}:undefined,
     wordGroupId:str(x?.wordGroupId,200),wordGroupLemma:str(x?.wordGroupLemma,120),wordGroupReading:str(x?.wordGroupReading,120),
     meanings:arr(x?.meanings).filter(v=>typeof v==='string').map(v=>v.slice(0,1000)),explanation:str(x?.explanation,3000),jlpt:/^N[1-5]$/.test(x?.jlpt)?x.jlpt:'',notes:str(x?.notes,100000),
     contextEnabled:x?.contextEnabled!==false,contextUpdatedAt:str(x?.contextUpdatedAt,40),counterParts:normalizeCounterParts(x?.counterParts),mergedKeys:arr(x?.mergedKeys).filter(v=>typeof v==='string').map(v=>v.slice(0,500)),
@@ -1355,7 +1369,7 @@ function chatLearningScope(p,thread,question){
   const meaningful=p.sentences.filter(x=>hasLetters(x.text)),i=meaningful.findIndex(x=>x.id===context.sentence_id),chosen=i>=0?meaningful.slice(Math.max(0,i-1),i+2):[];
   return {text:chosen.length?chosen.map(x=>x.text).join('\n'):context.selected_sentence,sentenceIds:chosen.map(x=>x.id),learningText:context.selected_sentence,learningSentenceIds:context.sentence_id?[context.sentence_id]:[],full:false,context};
 }
-async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true}={}){
+async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true,graphCandidates=null}={}){
   let pending=[...sentenceIds],feedback=[];const accepted=[],errors=new Map(),auditCandidates=new Map();
   for(let attempt=1;attempt<=3&&pending.length;attempt++){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
@@ -1368,7 +1382,7 @@ async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,s
     for(const id of pending){try{
       if(failure)throw failure;
       if(response.sentences.filter(x=>x?.id===id).length!==1)throw new Error('每个待分析句子必须返回且只能返回一次原样 id。');
-      applyAnalysis(s,p,pending.length===sentenceIds.length?response:{...response,summary:''},[id],{refs:context.refs,requireComplete:true,requireRuby,requireGrammar});accepted.push(id);errors.delete(id);
+      applyAnalysis(s,p,pending.length===sentenceIds.length?response:{...response,summary:''},[id],{refs:context.refs,requireComplete:true,requireRuby,requireGrammar,graphCandidates});accepted.push(id);errors.delete(id);
     }catch(error){errors.set(id,error.message);if(error.formAudit)auditCandidates.set(id,error.formAudit);next.push(id);feedback.push({id,problem:str(error.message,300)});}}
     pending=next;await save();if(pending.length&&attempt<3)await wait(Math.max(500*attempt,retrySeconds(failure?.retryAfter)*1000),signal);
   }
