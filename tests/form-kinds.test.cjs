@@ -292,3 +292,16 @@ test('graph mapping and token markers survive sanitize round trip',()=>{
   assert.deepEqual(token.graphCandidates.map(c=>c.uid),['word:1:sense:1','word:1:sense:2']);
   assert.deepEqual(C.senseReviewItems(back).map(x=>x.id),[item.id]);
 });
+
+test('display layer maps UPOS slots to Japanese names, data stays UPOS',()=>{
+  assert.equal(C.displayForm('〈NOUN1〉は〈NOUN2〉です'),'〈名詞1〉は〈名詞2〉です');
+  assert.equal(C.displayForm('〈VERB:て形〉り〈VERB:た形〉りする'),'〈動詞:て形〉り〈動詞:た形〉りする');
+  assert.equal(C.displayForm('〈NUM〉月〈NUM〉日'),'〈数詞〉月〈数詞〉日');
+  assert.equal(C.displayForm('〈ADJ:い〉〈ADV〉〈PRON〉〈ADP〉〈AUX〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉'),
+    '〈形容詞:い〉〈副詞〉〈代名詞〉〈助詞〉〈助動詞〉〈連体詞〉〈助詞〉〈固有名詞〉〈接続詞〉〈接続助詞〉〈感動詞〉');
+  assert.equal(C.displayForm('写真を撮る'),'写真を撮る');
+  assert.equal(C.displayConnection('VERB:て形'),'動詞:て形');
+  assert.equal(C.displayConnection('NOUN'),'名詞');
+  // underlying data unchanged; display notation typed back normalizes to UPOS
+  assert.equal(C.normalizeForm('pattern','〈名詞1〉は〈名詞2〉です'),'〈NOUN1〉は〈NOUN2〉です');
+});

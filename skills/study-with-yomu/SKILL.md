@@ -59,6 +59,8 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 - `pattern` 句型：双槽位以上框架，如 `〈NOUN1〉は〈NOUN2〉です`、`〈VERB:た形〉り〈VERB:た形〉りする`；槽位词类用 UD UPOS 标签 `〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉`，活用形作特征后缀 `〈VERB:辞書形〉〈VERB:て形〉〈VERB:た形〉〈VERB:ない形〉〈VERB:ば形〉〈VERB:ます形〉〈ADJ:い〉〈ADJ:な〉`，同类多槽位编号在标签后、特征前（`〈NOUN1〉〈NOUN2〉`、`〈VERB1:て形〉`）。旧标记 `〈N〉〈N1〉〈V-て形〉〈A-い〉〈数〉` 与裸 `N`/`V-て形` 归一化时自动转新标记，但生成时直接写新标记。
 - `expression` 表达：数字日期量词读法与套语，如 `〈NUM〉本`、`〈NUM〉月〈NUM〉日`、`お先に失礼します`；数字槽位一律 `〈NUM〉`，月/日等单位字是固定材料，form 不写具体数字。
 
+显示层：底层 form/connection 仍是 UPOS 标签，网页端与 CLI 输出（`display` 字段）把槽位映射为日语词性显示（〈NOUN1〉→〈名詞1〉、〈VERB:て形〉→〈動詞:て形〉、〈NUM〉→〈数詞〉），编号与活用后缀保留；向用户展示用 display 形，存档与生成仍写 UPOS 形（显示形输入会被归一化回 UPOS）。
+
 判定顺序：数字/套语→expression；具体实词抽掉就不成立→collocation（`雨が降る` 是搭配，不是主格语法）；槽位≥2→pattern（`〜たり〜たりする` 不是 grammar）；其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（`読んでいました`→`〜ている`、`撮りました`→`写真を撮る`），无空格、标点、中文说明与括注，异形写 explanation 不并列；`surface` 才是原文片段。旧 `grammar` 记录不自动改类。
 
 校验失败按报错改 kind/form 重生成，最多三轮；三轮仍失败不要硬建档，把候选（kind/form/surface/meaning/issues/source）写 JSON 用 `Y audit-add 文件` 进 audit 队列，汇报用户待终审。生成注释/新闻包/聊天更新时新造的 `kind=grammar`（未复用已确认 `learning_ref`、未带图谱候选 `graph_uid`）应用会自动进同一 audit 队列、句中显示但不建档，不要为了绕过而改标 collocation/pattern 或借用不匹配的 UID。`Y audit` 列待审；用户逐条决定后 `Y audit-confirm ID [--kind K --form F --function FN]` 建档（标 AI 生成）或 `Y audit-reject ID` 驳回，不批量通过、不替用户决定。网页端分析三轮失败与聊天学习更新不合格会自动进同一 audit 队列。

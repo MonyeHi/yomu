@@ -69,7 +69,7 @@ async function handleAction(action,el){
     case 'edit-entry':editEntryDialog();break;
     case 'add-learning':editEntryDialog(true);break;
     case 'add-sense':editEntryDialog(false,true);break;
-    case 'delete-entry':{if(isWorking())break;const id=el.dataset.id,item=findLearning(state,id);if(!item)break;confirmDialog('删除这个学习条目？','<p class="review-intro">将移除「'+esc(item.lemma)+'」的学习状态和个人笔记。文章原有的 AI 注释仍保留，今后再次分析或阅读时可能重新建立条目。</p>','删除条目',()=>{state.learning=state.learning.filter(x=>x.id!==id);persist();closeModal();render(true);toast('学习条目已删除。');});break;}
+    case 'delete-entry':{if(isWorking())break;const id=el.dataset.id,item=findLearning(state,id);if(!item)break;confirmDialog('删除这个学习条目？','<p class="review-intro">将移除「'+esc(displayForm(item.lemma))+'」的学习状态和个人笔记。文章原有的 AI 注释仍保留，今后再次分析或阅读时可能重新建立条目。</p>','删除条目',()=>{state.learning=state.learning.filter(x=>x.id!==id);persist();closeModal();render(true);toast('学习条目已删除。');});break;}
     case 'entry-chat':openEntryChat();break;
     case 'open-question':{saveEntryNotes();const p=getMaterial(el.dataset.pid),thread=p?.chats.find(x=>x.id===el.dataset.thread);if(thread?.messages.some(m=>m.id===el.dataset.message&&m.role==='user'))openChat(p,'','',thread.id,null,el.dataset.message);else toast('这轮对话已移除。');break;}
     case 'sentence-chat':{const p=getMaterial(),sent=p?.sentences.find(x=>x.id===el.dataset.sid);if(sent)openChat(p,sent.text.trim(),sent.id);break;}

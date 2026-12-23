@@ -183,13 +183,13 @@ async function main(){
     result={metrics:index.metrics,lastReadingAt:index.lastReadingAt||null,current,pendingRequests:index.pendingRequests||[]};mutate=false;break;
    }
    case 'words':{
-    result=s.learning.filter(x=>['learning','encountered'].includes(x.status)).sort((a,b)=>Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,limit).map(x=>({id:x.id,kind:x.kind,lemma:x.lemma,reading:x.reading,sense:x.sense||x.meaning,status:x.status,seenCount:x.seenCount,confidence:x.confidence}));mutate=false;break;
+    result=s.learning.filter(x=>['learning','encountered'].includes(x.status)).sort((a,b)=>Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,limit).map(x=>({id:x.id,kind:x.kind,lemma:x.lemma,display:C.displayForm(x.lemma),reading:x.reading,sense:x.sense||x.meaning,status:x.status,seenCount:x.seenCount,confidence:x.confidence}));mutate=false;break;
    }
    case 'lookup':{
     const q=args[0];if(!q)throw Error('请给出要查的词');
     const exact=[],partial=[];
     for(const x of s.learning){if(x.lemma===q||x.reading===q)exact.push(x);else if((x.lemma||'').includes(q)||(x.reading||'').includes(q))partial.push(x);}
-    result=[...exact,...partial].slice(0,8).map(x=>({id:x.id,kind:x.kind,lemma:x.lemma,reading:x.reading,sense:x.sense||x.meaning,status:x.status,seenCount:x.seenCount,confidence:x.confidence,examples:(x.examples||[]).slice(0,2)}));mutate=false;break;
+    result=[...exact,...partial].slice(0,8).map(x=>({id:x.id,kind:x.kind,lemma:x.lemma,display:C.displayForm(x.lemma),reading:x.reading,sense:x.sense||x.meaning,status:x.status,seenCount:x.seenCount,confidence:x.confidence,examples:(x.examples||[]).slice(0,2)}));mutate=false;break;
    }
    case 'materials':{
     const activity=new Map();for(const row of s.history?.sentences||[]){const old=activity.get(row.pid)||'';if(row.at>old)activity.set(row.pid,row.at);}
@@ -252,7 +252,7 @@ async function main(){
     const r=C.askGrade(s,a.id);result=C.agentRequest(s,r);break;}
    case 'answer':{const packet={format:'yomu-replies',version:1,account:m.account,replies:[{id:args[0],data:json(args[1])}]};const changed=C.acceptReplies(s,packet,m.account);result={applied:changed};break;}
    case 'ask':{const [pid,sid,q,tid]=args,p=loc(s.materials,pid),t=tid?loc(p.chats,tid):{sentenceId:sid==='-'?'':loc(p.sentences,sid).id,selection:'',messages:[]};const r=C.askChat(s,p,t,q);result={threadId:t.id,...C.agentRequest(s,r)};break;}
-   case 'save-record':{const raw=json(args[0]),original=args[1]?loc(s.learning,args[1]):{};if(!raw||!(raw.lemma||original.lemma))throw Error('缺少 lemma');const item=C.saveManualLearning(s,{...original,...raw},{id:args[1]||null});if(typeof raw.contextEnabled==='boolean')C.setContextEnabled(item,raw.contextEnabled);result={id:item.id,kind:item.kind,lemma:item.lemma,sense:item.sense};break;}
+   case 'save-record':{const raw=json(args[0]),original=args[1]?loc(s.learning,args[1]):{};if(!raw||!(raw.lemma||original.lemma))throw Error('缺少 lemma');const item=C.saveManualLearning(s,{...original,...raw},{id:args[1]||null});if(typeof raw.contextEnabled==='boolean')C.setContextEnabled(item,raw.contextEnabled);result={id:item.id,kind:item.kind,lemma:item.lemma,display:C.displayForm(item.lemma),sense:item.sense};break;}
    case 'audit':{
     result=(s.history.formAudit||[]).filter(x=>x.status==='pending').map(x=>({id:x.id,kind:x.kind,form:x.form,connection:x.connection||'',function:x.function||'',surface:x.surface,meaning:x.meaning,issues:x.issues,source:x.source,at:x.at}));
     mutate=false;break;
@@ -269,11 +269,11 @@ async function main(){
     result={id:entry.id,kind:entry.kind,form:entry.form,function:entry.function||'',status:entry.status};break;
    }
    case 'sense-review':{
-    result=C.senseReviewItems(s).map(x=>({id:x.id,lemma:x.lemma,reading:x.reading,meaning:x.meaning,uid:x.graphMapping?.uid,confidence:x.graphMapping?.confidence,reason:x.graphMapping?.reason,candidates:x.graphMapping?.candidates||[]}));
+    result=C.senseReviewItems(s).map(x=>({id:x.id,lemma:x.lemma,display:C.displayForm(x.lemma),reading:x.reading,meaning:x.meaning,uid:x.graphMapping?.uid,confidence:x.graphMapping?.confidence,reason:x.graphMapping?.reason,candidates:x.graphMapping?.candidates||[]}));
     mutate=false;break;
    }
    case 'sense-accept':{result={accepted:C.acceptSenseReview(s,args[0]||undefined)};break;}
-   case 'sense-replace':{const item=C.replaceSense(s,args[0],args[1]);result={id:item.id,lemma:item.lemma,uid:item.graphMapping?.uid,meaning:item.meaning,origin:item.graphMapping?.origin};break;}
+   case 'sense-replace':{const item=C.replaceSense(s,args[0],args[1]);result={id:item.id,lemma:item.lemma,display:C.displayForm(item.lemma),uid:item.graphMapping?.uid,meaning:item.meaning,origin:item.graphMapping?.origin};break;}
    case 'delete-record':C.removeLearningRecords(s,[loc(s.learning,args[0]).id]);result={removed:args[0]};break;
    case 'merge':{if(args.length<2)throw Error('请选择保留项和待合并项');C.mergeSenseRecords(s,args[0],args.slice(1),{allowKindChange:true});result={kept:args[0]};break;}
    case 'import':{
