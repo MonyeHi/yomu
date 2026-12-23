@@ -64,7 +64,54 @@ test('rendered page is a single file with filters, zoom and embedded data',()=>{
  assert(html.includes('食事')&&html.includes('w1:sense:1'));
  assert(!/<script[^>]+src=|<link[^>]+href=http/.test(html));
 });
-test('CLI creates the default board, updates it in place and honours --board/--out',()=>{
+test('syncGraph updates graph.json nodes in place, keeps layout/ink/manual edges, adds fresh slots',()=>{
+ const doc={format:'lichtung',version:1,graph:{nodes:[
+  {title:'旧題',reading:'',body:'旧',status:1,id:111,type:'Vocabulary',source:'yomu',x:4242,y:-777,w:244,h:166,color:5,pic:'',children:[222],history:[{a:1}],reviews:[],
+   yomu:{id:'1',account:'github:1',data:{id:'1',lemma:'食事'},clock:{id:'c1'}}},
+  {title:'Age',reading:'',body:'',status:0,id:222,type:'Group',x:0,y:0,w:260,h:208,color:2,children:[111],history:[],reviews:[]}],
+  edges:[[111,222,'い','arrow',{}],[111,222,'manual','plain',{evidence:'手画的'}]],
+  ink:[[[1,2]]],bin:[{node:{id:4}}]}};
+ const connections={edges:[
+  {a:'1',b:'7',kind:'same_word_sense',tier:'verified',source:'graph',score:1,evidence:{method:'shared word_uid',detail:{word_uid:'w1'}}},
+  {a:'4',b:'7',kind:'derived_semantic',tier:'candidate',source:'derived',score:.5,evidence:'同词干'},
+  {a:'1',b:'222',kind:'manual',tier:'verified',source:'graph'}, // manual edge wins, skipped
+  {a:'1',b:'missing',kind:'x',tier:'verified',source:'graph'}]};
+ const out=L.syncGraph({doc,learning,connections,account:'github:1'});
+ assert.equal(out.updated,1);assert.equal(out.added,6); // 7 enabled records, 1 matched
+ assert.equal(out.nodes,8); // 6 new + matched + group
+ const kept=doc.graph.nodes.find(n=>n.id===111);
+ assert.deepEqual([kept.x,kept.y,kept.color,kept.children],[4242,-777,5,[222]]);
+ assert.equal(kept.title,'食事');assert.equal(kept.status,2); // learning
+ assert.equal(kept.yomu.graphMapping.uid,'w1:sense:1');
+ assert.equal(kept.yomu.data.graphMapping.uid,'w1:sense:1');
+ assert.equal(kept.yomu.clock.id,'c1'); // clock preserved
+ assert.deepEqual(doc.graph.ink,[[[1,2]]]);assert.equal(doc.graph.bin.length,1);
+ const manual=doc.graph.edges.filter(e=>e[4]?.source!=='yomu-connections');
+ assert.equal(manual.length,2);
+ const written=doc.graph.edges.filter(e=>e[4]?.source==='yomu-connections');
+ assert.equal(written.length,2);
+ const verified=written.find(e=>e[2]==='same_word_sense');
+ assert.equal(verified[3],'plain');assert.match(verified[4].evidence,/shared word_uid/);
+ assert.equal(written.find(e=>e[2]==='derived_semantic')[3],'dash');
+ // Re-run replaces our edges instead of duplicating them.
+ const again=L.syncGraph({doc,learning,connections,account:'github:1'});
+ assert.equal(again.added,0);assert.equal(doc.graph.edges.length,4);
+ const positions=new Set(doc.graph.nodes.map(n=>n.x+':'+n.y));
+ assert.equal(positions.size,doc.graph.nodes.length);
+});
+
+test('syncGraph --board creates/finds a named board in graph.boards, main graph untouched',()=>{
+ const doc={format:'lichtung',version:1,graph:{nodes:[],edges:[],ink:[],bin:[]}};
+ const first=L.syncGraph({doc,boardName:'我的白板',learning,connections:null});
+ assert.equal(first.createdBoard,true);assert.equal(first.nodes,7);
+ assert.equal(doc.graph.nodes.length,0);
+ assert.equal(doc.graph.boards[0].name,'我的白板');
+ const second=L.syncGraph({doc,boardName:'我的白板',learning,connections:null});
+ assert.equal(second.createdBoard,false);assert.equal(second.added,0);
+ assert.throws(()=>L.syncGraph({doc:{format:'nope'},learning}),/graph\.json/);
+});
+
+test('CLI updates lichtung/graph.json by default, backs up, --board/--html optional',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yomu-lichtung-'));
  const cli=path.join(__dirname,'../skills/study-with-yomu/scripts/yomu.cjs');
  const run=(...args)=>JSON.parse(execFileSync(process.execPath,[cli,'--dir',dir,...args],{encoding:'utf8'}));
@@ -75,15 +122,24 @@ test('CLI creates the default board, updates it in place and honours --board/--o
   fs.writeFileSync(rec,JSON.stringify(r));run('save-record',rec);
  }
  const created=run('lichtung');
- assert.equal(created.board,'yomu');assert.equal(created.created,true);
- assert.equal(created.nodes,2);assert(fs.existsSync(created.file));assert(fs.existsSync(created.dataFile));
- const data=JSON.parse(fs.readFileSync(created.dataFile,'utf8'));
- data.nodes[0].x=4242;fs.writeFileSync(created.dataFile,JSON.stringify(data));
+ assert.equal(created.created,true);assert.equal(created.nodes,2);
+ assert.equal(created.file,path.join(dir,'lichtung','graph.json'));
+ assert.equal(created.backup,null);assert(!created.html);
+ assert(!fs.existsSync(path.join(dir,'lichtung','yomu.html')));
+ const data=JSON.parse(fs.readFileSync(created.file,'utf8'));
+ assert.equal(data.format,'lichtung');assert.equal(data.graph.nodes.length,2);
+ assert.equal(data.graph.nodes.find(n=>n.title==='食事').status,2);
+ data.graph.nodes[0].x=4242;data.graph.ink=[[[9,9]]];
+ fs.writeFileSync(created.file,JSON.stringify(data));
  const updated=run('lichtung');
- assert.equal(updated.created,false);assert.equal(updated.file,created.file);
- assert.equal(JSON.parse(fs.readFileSync(created.dataFile,'utf8')).nodes[0].x,4242);
- const named=run('lichtung','--board','我的白板','--out',path.join(dir,'custom.html'));
- assert.equal(named.board,'我的白板');assert.equal(named.file,path.join(dir,'custom.html'));
- assert(fs.existsSync(path.join(dir,'lichtung','我的白板.json')));
+ assert.equal(updated.created,false);assert(fs.existsSync(updated.backup));
+ const after=JSON.parse(fs.readFileSync(created.file,'utf8'));
+ assert.equal(after.graph.nodes[0].x,4242);assert.deepEqual(after.graph.ink,[[[9,9]]]);
+ const named=run('lichtung','--board','我的白板');
+ assert.equal(named.createdBoard,true);assert.equal(named.nodes,2);
+ const withHtml=run('lichtung','--html');
+ assert(fs.existsSync(withHtml.html));
+ const custom=run('lichtung','--out',path.join(dir,'elsewhere.json'));
+ assert.equal(custom.file,path.join(dir,'elsewhere.json'));assert.equal(custom.created,true);
  fs.rmSync(dir,{recursive:true,force:true});
 });

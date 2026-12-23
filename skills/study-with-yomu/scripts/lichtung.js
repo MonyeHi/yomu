@@ -1,5 +1,8 @@
 'use strict';
-// Lichtung board generation for the yomu skill.
+// Lichtung whiteboard sync for the yomu skill.
+//
+// Default: update the real Lichtung graph.json in place (syncGraph below).
+// Optional --html: the standalone board page (buildBoard/renderBoardHtml).
 //
 // Builds one named board from the learner's own archive records: nodes carry
 // the graph UID (graphMapping.uid) when mapped, edges come from the synced
@@ -353,4 +356,108 @@ place();applyFilters();fit();
 </script></body></html>
 `;
 }
-module.exports={buildBoard,renderBoardHtml,deriveEdges,frequencyMap,boardFileStem,KIND_LABELS,STATUS_LABELS,EDGE_LABELS};
+// --- Lichtung graph.json sync (the real whiteboard file) ---
+// Document shape: {format:'lichtung',version:1,graph:{nodes,edges,ink,bin,
+// boards?}}. Nodes keep the user's layout (x/y/w/h/color/children/history/
+// reviews/pic); only title/reading/body/status/type and the yomu snapshot are
+// refreshed from the archive, matched by yomu.id (or a recorded alias). New
+// records get fresh slots below the existing content. Edges are tuples
+// [fromId,toId,label,style,meta]; manual edges are preserved verbatim, edges
+// this command wrote before (meta.source==='yomu-connections') are replaced
+// from the connections file: graph-verified plain, candidate/derived dash,
+// label=kind, meta carries tier/score/evidence.
+const GRAPH_STATUS={encountered:1,learning:2,known:3};
+const GRAPH_TYPE={vocabulary:'Vocabulary',grammar:'Grammar',collocation:'Collocation',pattern:'Pattern',expression:'Expression'};
+const GRAPH_COLOR={Vocabulary:1,Grammar:3,Collocation:3,Pattern:3,Expression:3,Group:2};
+function evidenceText(evidence){
+ if(!evidence)return '';
+ if(typeof evidence==='string')return str(evidence,400);
+ const parts=[evidence.method,evidence.source].filter(Boolean).join('；');
+ const detail=evidence.detail?JSON.stringify(evidence.detail):'';
+ return str([parts,detail].filter(Boolean).join(' '),400);
+}
+function syncGraph({doc=null,boardName=null,learning=[],connections=null,account='',now=new Date().toISOString()}={}){
+ if(!doc)doc={format:'lichtung',version:1,graph:{nodes:[],edges:[],ink:[],bin:[]}};
+ if(doc.format!=='lichtung'||!doc.graph||!Array.isArray(doc.graph.nodes))
+  throw Error('不是 Lichtung graph.json 格式（format=lichtung, graph.nodes）');
+ const graph=doc.graph;
+ let target=graph,createdBoard=false;
+ if(boardName){
+  if(!Array.isArray(graph.boards))graph.boards=[];
+  target=graph.boards.find(b=>b&&b.name===boardName);
+  if(!target){target={name:boardName,nodes:[],edges:[],ink:[],bin:[]};graph.boards.push(target);createdBoard=true;}
+ }
+ if(!Array.isArray(target.edges))target.edges=[];
+ if(!Array.isArray(target.ink))target.ink=[];
+ if(!Array.isArray(target.bin))target.bin=[];
+ const byRecord=new Map();
+ for(const node of target.nodes){
+  const rid=node?.yomu?.id;
+  if(rid&&!byRecord.has(rid))byRecord.set(rid,node);
+  for(const alias of node?.yomu?.data?.aliases||[])
+   if(alias&&!byRecord.has(alias))byRecord.set(alias,node);
+ }
+ const records=learning.filter(x=>x&&x.id&&x.lemma&&x.contextEnabled!==false);
+ let nextId=target.nodes.reduce((m,n)=>Math.max(m,Number(n.id)||0),810000000000)+1;
+ const maxY=target.nodes.reduce((m,n)=>Math.max(m,(Number(n.y)||0)+(Number(n.h)||166)),0);
+ const fresh=records.filter(r=>!byRecord.has(r.id));
+ const cols=Math.max(8,Math.min(24,Math.ceil(Math.sqrt(Math.max(fresh.length,1)*2))));
+ let slot=0,added=0,updated=0;
+ for(const record of records){
+  const type=GRAPH_TYPE[record.kind]||'Vocabulary';
+  const snapshot=JSON.parse(JSON.stringify(record));
+  let node=byRecord.get(record.id);
+  if(!node){
+   node={title:'',reading:'',body:'',status:1,id:nextId++,type,source:'yomu',
+    x:(slot%cols)*340,y:maxY+160+Math.floor(slot/cols)*260,w:244,h:166,
+    color:GRAPH_COLOR[type]||1,pic:'',children:[],history:[],reviews:[],yomu:{}};
+   slot++;added++;target.nodes.push(node);byRecord.set(record.id,node);
+  }else updated++;
+  node.title=str(record.lemma,200);
+  node.reading=str(record.reading,120);
+  node.body=str(record.sense||record.meaning,500);
+  node.status=GRAPH_STATUS[record.status]??1;
+  node.type=type;
+  if(!node.source)node.source='yomu';
+  node.yomu={...(node.yomu||{}),id:record.id,
+   account:node.yomu?.account||account||'',
+   data:snapshot,
+   graphMapping:record.graphMapping?JSON.parse(JSON.stringify(record.graphMapping)):null};
+ }
+ // Edges: keep manual ones, replace our previous connections edges.
+ const manual=target.edges.filter(e=>!(Array.isArray(e)&&e[4]&&e[4].source==='yomu-connections'));
+ const manualKeys=new Set(manual.filter(Array.isArray).map(e=>[e[0],e[1]].sort((a,b)=>a-b).join('|')+'|'+e[2]));
+ const externalEdges=Array.isArray(connections)?connections:(connections?.edges||connections?.links||[]);
+ const seen=new Set(),written=[];
+ let verifiedEdges=0,candidateEdges=0,skippedEdges=0;
+ for(const e of externalEdges){
+  const aRef=Array.isArray(e)?e[0]:(e.a??e.from??e.source);
+  const bRef=Array.isArray(e)?e[1]:(e.b??e.to??e.target);
+  const a=byRecord.get(aRef),b=byRecord.get(bRef);
+  const kind=str(Array.isArray(e)?e[2]:e.kind,60)||'linked';
+  if(!a||!b||a.id===b.id){skippedEdges++;continue;}
+  const key=[a.id,b.id].sort((x,y)=>x-y).join('|')+'|'+kind;
+  if(seen.has(key)||manualKeys.has(key)){skippedEdges++;continue;}
+  seen.add(key);
+  const tier=Array.isArray(e)?'candidate':(e.tier||(e.status==='verified'||e.verified?'verified':'candidate'));
+  const source=Array.isArray(e)?'derived':(e.source||'graph');
+  const verified=tier==='verified'&&source==='graph';
+  if(verified)verifiedEdges++;else candidateEdges++;
+  written.push([a.id,b.id,kind,verified?'plain':'dash',{
+   source:'yomu-connections',kind,tier,origin:source,
+   score:Number(Array.isArray(e)?e[3]:e.score)||null,
+   directed:Boolean(e.directed),
+   a_uid:e.a_uid||null,b_uid:e.b_uid||null,
+   evidence:evidenceText(Array.isArray(e)?null:(e.evidence||e.reason)),
+   updatedAt:now,
+  }]);
+ }
+ target.edges=[...manual,...written];
+ return {doc,board:boardName||null,createdBoard,
+  nodes:target.nodes.length,edges:target.edges.length,
+  added,updated,manualEdges:manual.length,connectionEdges:written.length,
+  verifiedEdges,candidateEdges,skippedEdges,
+  uidNodes:target.nodes.filter(n=>n.yomu?.graphMapping?.uid).length};
+}
+
+module.exports={buildBoard,renderBoardHtml,deriveEdges,frequencyMap,boardFileStem,syncGraph,KIND_LABELS,STATUS_LABELS,EDGE_LABELS};
