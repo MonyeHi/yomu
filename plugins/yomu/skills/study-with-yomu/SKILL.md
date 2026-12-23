@@ -44,9 +44,10 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### Lichtung 白板
 
-- `Y lichtung [--board 名称] [--out 网页.html] [--layout 布局.json] [--connections 连接.json]` 把学习档案同步进 Lichtung 白板并生成单文件网页，直接把返回的 `file` 路径交付用户打开。默认白板名 `yomu`；白板不存在时自动新建，重复运行更新同一白板并保留已有布局，只给新节点排位。白板数据（含布局）在数据目录 `lichtung/<名称>.json`，网页默认同目录 `<名称>.html`，`--out` 可改网页位置。命令只读档案，不改学习记录。
-- 节点挂图谱 UID（`graphMapping.uid`，未映射的为空）、状态、类型、读音与释义；停用（contextEnabled=false）记录不上板。页面可缩放、拖拽平移与移动卡片，按状态/类型/连线类型筛选与搜索，点击卡片看连线证据；卡片位置保存在浏览器本机，「导出布局」下载的 JSON 用 `--layout` 合并回白板。
-- 连线来自同步缓存的 Lichtung connections、`--connections` 外部连接文件（边可用学习记录 ID 或 UID 引用），以及本地派生关系：成分、搭配、同词义项为已证（verified），派生、近义、建议连接、词频为候选（candidate，虚线），每条带证据文字，不把候选当事实讲解。环境变量 `YOMU_TURSO_TOKEN` 有 Turso 只读 token 时补词频标注与词频候选边，返回 `frequency` 状态（ok/no-token/no-uid/no-rows/error）；无 token 或查询失败照常生成其余部分。token 只从环境读，永不写文件。
+- `Y lichtung [--board 名称] [--out graph.json] [--connections 连接.json] [--html [网页.html]]` 把学习档案更新进 Lichtung 白板文件 `graph.json`（默认数据目录 `lichtung/graph.json`，`--out` 可改位置），返回 `file` 路径与打开方式：用用户自己的 Lichtung 本地网页打开该文件；应用本体位置未找到时如实说明、请用户提供，不要生成独立网页替代。写前自动备份原文件（返回 `backup` 路径）。
+- 更新规则：按学习记录 ID（节点 `yomu.id`）匹配，刷新 title/reading/body/status 与 `yomu` 快照（含 `graphMapping` UID）；新记录新建节点排在已有内容下方；用户布局 x/y/w/h/color/children/ink/bin 与人工边原样保留。`--board 名称` 时更新 `graph.boards[]` 中的命名 board（没有则新建），不带则更新主 graph。停用（contextEnabled=false）记录不上板，已有节点不删。命令只读档案，不改学习记录。
+- 连线写入 `edges`（`[from,to,label,style,meta]`）：来源依次 `--connections`、环境变量 `YOMU_CONNECTIONS`、数据目录 `lichtung/graph-connections.json`、`~/workspace/yomu-knowledge-engine/graph-connections.json`。图谱边 verified 用 plain，candidate 与 derived 独有边用 dash，label=kind，meta 带 tier/score/证据；本命令此前写的边（meta.source=yomu-connections）整批替换，人工边不动。
+- `--html` 才额外生成独立单文件网页（旧行为，含筛选/缩放/拖拽与 Turso 词频标注，token 只从环境变量 `YOMU_TURSO_TOKEN` 读）；默认不生成。
 
 ### 语法 / 搭配 / 句型 / 表达：四类规范形
 
@@ -63,7 +64,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### 选新闻和阅读
 
-连接来自同一私库的 Lichtung 同步图和知识发现结果。选材前按上述同步规则核对档案。在已授权且无冲突时，若本轮尚未同步，即使学习索引未变也执行一次 Y sync 刷新连接。若 prepare-news 返回 plan，先按兴趣和水平筛选真实新闻，再优先选择能自然复现 2–4 个目标、借助熟悉表达、引入最多 1–2 个新概念的材料。plan 中 `source=graph` 的目标是图谱推荐，最高优先级但非强制，材料自然性可覆盖；`source=connections` 只补位。不得为凑词改动事实。suggested 只用于选材。connections 中的连线只作提示，须结合原文核实义项。读后可换场景让学习者独立使用目标，不能给关联词自动计分。没有连接时照常选材。
+连接来自同一私库的 Lichtung 同步图和知识发现结果。选材前按上述同步规则核对档案。在已授权且无冲突时，若本轮尚未同步，即使学习索引未变也执行一次 Y sync 刷新连接。若 prepare-news 返回 plan，先按兴趣和水平筛选真实新闻，再优先选择能自然复现 2–4 个目标、借助熟悉表达、引入最多 1–2 个新概念的材料。plan 中 `source=graph` 的目标是图谱推荐，最高优先级但非强制，材料自然性可覆盖；`source=connections` 只补位。每条目标带 `category`（mistake 错题/review 复习/new 新词）、`categoryLabel`、`score` 与 `reasons`：评分统一计入近期错题、到期复习（dueAt）、学习中状态与高频覆盖，选材和向用户说明时可引用 reasons，不要把分类当掌握证据。不得为凑词改动事实。suggested 只用于选材。connections 中的连线只作提示，须结合原文核实义项。读后可换场景让学习者独立使用目标，不能给关联词自动计分。没有连接时照常选材。
 `prepare-news` 在环境变量 `YOMU_TURSO_TOKEN` 有 Turso 只读 token 时查图谱词频语域并优先图谱推荐，返回 `graph_recommend.status`（ok/no-token/no-uid/no-rows/error）；token 只从环境读，永不写文件、档案或聊天。无 token 或查询失败时降级原 plan 逻辑。
 
 1. 运行 `Y prepare-news`，按 news 偏好、级别、近期主题和薄弱词选材。主动查找并打开可靠的近期日语新闻，核实出版方、原始发布日期和事实。在推荐中说明为什么适合，并附原始链接。如果网页不可核实，请用户提供文章或链接。

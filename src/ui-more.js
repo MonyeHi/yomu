@@ -193,7 +193,7 @@ async function sendChat(question,retryId=null){
       const scope=chatLearningScope(p,c,user.content);
       if(scope.context.sentence_id&&!c.sentenceId)c.sentenceId=scope.context.sentence_id;
       const graphRows=graphToken()&&job.config.context.weakWords>0?await graphRecommendRowsOrNull(signal):null;
-      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean),graphRows});
+      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean),graphRows,reservePlanChars:0});
       updateJob('结合原句 · 匹配学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' · 额外复现 '+context.counts.weakWords+' 项':''));
       const prior=boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),job.config.context);
       const system=job.config.prompts.chat+'\n普通阅读对话不附密码本。用户想按自己的密码本生成示例时，提示打开目标词条的“记忆编码”按钮；禁止猜测其已有映射。\n'+job.config.prompts.learning+'\n'+ANSWER_SCHEMA+'\n'+LEARNING_SCHEMA+'\n'+(allowLearning?'按本轮提问记录学习需求。':'本轮不更新学习档案，learning_updates 必须为空数组。');

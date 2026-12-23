@@ -90,7 +90,7 @@ async function testGraphConnection(){
     graphRowsCache=null;
     const recommendRows=await graphRecommendRowsOrNull();
     const top=recommendRows?Core.graphRecommend(state,{graphRows:recommendRows,limit:4}):[];
-    if(top.length)message+=' 当前图谱推荐（最高优先级、非强制）：'+top.map(rec=>rec.item.lemma+'（'+rec.reasons.join('、')+'）').join('；')+'。';
+    if(top.length)message+=' 当前图谱推荐（最高优先级、非强制）：'+top.map(rec=>rec.item.lemma+'（'+rec.categoryLabel+'：'+rec.reasons.join('、')+'）').join('；')+'。';
     else if(recommendRows)message+=' 暂无可推荐的图谱条目，推荐按原流程。';
     if(host)host.textContent=message;
     toast('Turso 图谱查询可用。');

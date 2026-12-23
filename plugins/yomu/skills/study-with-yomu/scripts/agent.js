@@ -30,7 +30,7 @@ function createAgentDesk(C, schema) {
   function askAnalysis(s,p,ids=null,force=false){
     const sentences=p.sentences.filter(x=>C.hasLetters(x.text)&&(!ids||ids.includes(x.id))&&(force||!C.sentenceSupportComplete(x,p.analysis?.sentences.find(a=>a.id===x.id))));
     return sentences.map(x=>{
-      const ctx=C.buildLearningContext(s,x.text,{material:p,sentenceIds:[x.id]});
+      const ctx=C.buildLearningContext(s,x.text,{material:p,sentenceIds:[x.id],reservePlanChars:0});
       return add(s,'analysis',p.id+'/'+x.id,{pid:p.id,sid:x.id},{title:p.title,profile:s.profile,sentences:[{id:x.id,text:x.text}],learning_context:ctx.data},ctx.refs);
     });
   }
@@ -44,7 +44,7 @@ function createAgentDesk(C, schema) {
     const key=c.id+'|'+user.id,scope=C.chatLearningScope(p,c,user.content);
     const allow=s.settings.autoLearn&&C.isLearningQuestion(user.content),targets=C.questionTargets(s,p,c,user.content);
     if(allow)for(const t of targets)C.recordQuestionItem(s,p,t,key,'直接询问：'+user.content);
-    const ctx=C.buildLearningContext(s,scope.learningText||scope.text,{material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>C.findLearning(s,x)?.id).filter(Boolean)});
+    const ctx=C.buildLearningContext(s,scope.learningText||scope.text,{material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>C.findLearning(s,x)?.id).filter(Boolean),reservePlanChars:0});
     const history=C.boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),s.settings.context);
     return add(s,'chat',key,{pid:p.id,tid:c.id,mid:user.id,allow},{profile:s.profile,...(scope.full?{passage:p.text}:{}),...scope.context,selected_text:c.selection||'',target:c.target?C.aiTarget(s,c.target):null,question:user.content,history,learning_context:ctx.data,update_learning:allow},ctx.refs);
   }
@@ -65,7 +65,7 @@ function createAgentDesk(C, schema) {
     return add(s,'task',JSON.stringify([source?.id||'',opts.mode||'new',focus]),{sourceId:source?.id||'',mode:opts.mode||'new',type:ctx.type,difficulty:ctx.difficulty,focusRefs:ctx.focusRefs},{profile:s.profile,type:ctx.type,difficulty:ctx.difficulty,candidates:ctx.rows,focus_refs:ctx.focusRefs,generation_mode:opts.mode,previous_task:source?{title:source.title,instruction:source.instruction,source_ja:source.source_ja}:null},ctx.refs);
   }
   function askEncoding(s,item,pid='',sid=''){
-    const p=s.materials.find(x=>x.id===pid),ctx=C.buildLearningContext(s,item.lemma,{targetIds:[item.id]});
+    const p=s.materials.find(x=>x.id===pid),ctx=C.buildLearningContext(s,item.lemma,{targetIds:[item.id],reservePlanChars:0});
     const r=add(s,'encoding',item.id,{record:item.id,pid:pid||'',sid:sid||''},{profile:s.profile,target:C.aiTarget(s,item),example:p?.sentences.find(x=>x.id===sid)?.text||'',codebook:s.settings.codebook,learning_context:ctx.data},ctx.refs);
     if(s.settings.autoLearn)C.recordQuestionItem(s,p,item,'encoding|'+r.id,'主动请求记忆编码。');return r;
   }

@@ -40,8 +40,10 @@ test('graph recommend ranks by state, frequency and connections; known and unmap
   const ranked=C.graphRecommend(s,{graphRows,limit:4});
   assert.deepEqual(ranked.map(r=>r.item.id).sort(),['1','2']);
   const byId=Object.fromEntries(ranked.map(r=>[r.item.id,r]));
-  assert.ok(byId['2'].reasons.includes('recent-miss'));
-  assert.ok(byId['1'].reasons.includes('connection'));
+  assert.equal(byId['2'].category,'mistake');assert.equal(byId['2'].categoryLabel,'错题');
+  assert.ok(byId['2'].reasons.includes('mistake:近期错题'));
+  assert.equal(byId['1'].category,'review');
+  assert.ok(byId['1'].reasons.some(r=>r.startsWith('connection:')));
   assert.equal(byId['1'].uid,'word:10:sense:1');
   s.history.reviews=[];
   const withoutMiss=C.graphRecommend(s,{graphRows,limit:4}).find(r=>r.item.id==='2');
@@ -131,9 +133,91 @@ test('prepare-news falls back without token and uses graph rows with one',async(
     assert.equal(withGraph.graph_recommend.status,'ok');
     assert.equal(withGraph.plan.items[0].source,'graph');
     assert.equal(withGraph.plan.items[0].target[0],'写真');
+    assert.equal(withGraph.plan.items[0].category,'review');
+    assert.ok(withGraph.plan.items[0].reasons.some(r=>r.includes('学习中')));
     const broken=await runCli(dir,{YOMU_TURSO_TOKEN:'test-token',YOMU_TURSO_URL:'http://127.0.0.1:1/v2/pipeline'});
     assert.equal(broken.graph_recommend.status,'error');
     assert.equal(broken.plan,undefined);
     assert.ok(!JSON.stringify(broken).includes('test-token'));
   }finally{server.close();}
+});
+
+test('recommendation fuses mistake, due review, learning and frequency into one ranking with categories and reasons',()=>{
+  const day=86400000,at=offset=>new Date(Date.now()+offset*day).toISOString();
+  const s=stateWith([
+    item('1','経済','encountered','word:10'),
+    item('2','写真','learning','word:20'),
+    item('3','新聞','encountered','word:30'),
+    item('4','俳句','learning','word:40'),
+    item('5','昔話','encountered','word:50'),
+  ]);
+  s.history.reviews=[
+    {itemId:'1',at:at(-2),grade:'again',dueAt:at(-1)},   // recent mistake + due
+    {itemId:'2',at:at(-10),grade:'good',dueAt:at(-3)},   // due review, 3 days overdue
+    {itemId:'5',at:at(-60),grade:'again',dueAt:at(30)},  // old mistake, not due: no mistake boost
+  ];
+  const graphRows=[...rowsFor('word:10',9000),...rowsFor('word:20',50),...rowsFor('word:30',5),...rowsFor('word:40',9999),...rowsFor('word:50',9000)];
+  const ranked=C.graphRecommend(s,{graphRows,limit:5});
+  // mistake > due review > high-frequency new word > rare learning word > old mistake treated as new
+  assert.deepEqual(ranked.map(r=>r.item.lemma),['経済','写真','新聞','俳句','昔話']);
+  assert.deepEqual(ranked.map(r=>r.category),['mistake','review','new','review','new']);
+  assert.deepEqual(ranked.map(r=>r.categoryLabel),['错题','复习','新词','复习','新词']);
+  const byLemma=Object.fromEntries(ranked.map(r=>[r.item.lemma,r]));
+  assert.ok(byLemma['経済'].reasons.includes('mistake:近期错题'));
+  assert.ok(byLemma['経済'].reasons.some(r=>r.startsWith('review:到期复习')));
+  assert.ok(byLemma['写真'].reasons.includes('review:到期复习（逾期3天）'));
+  assert.ok(byLemma['写真'].reasons.includes('learning:学习中'));
+  assert.ok(byLemma['新聞'].reasons.some(r=>r.startsWith('new:新词')));
+  assert.ok(byLemma['新聞'].reasons.some(r=>r.includes('高频覆盖')));
+  assert.equal(byLemma['経済'].scoreBreakdown.mistake,C.RECOMMEND_WEIGHTS.mistake);
+  assert.ok(byLemma['写真'].scoreBreakdown.due>C.RECOMMEND_WEIGHTS.due); // overdue bonus
+  assert.ok(ranked.every(r=>r.reasons.length>=2));
+  // plan items carry the same category/reasons/score (web and CLI share this)
+  const plan=C.newsPlan(s,C.buildLearningContext(s,''),'',graphRows);
+  assert.deepEqual(plan.items.map(x=>x.category),['mistake','review','new','review']);
+  assert.ok(plan.items.every(x=>x.categoryLabel&&x.reasons.length&&Number.isFinite(x.score)));
+  assert.equal(plan.items[0].dueAt,s.history.reviews[0].dueAt);
+});
+
+test('recent output mistake counts, a later correct use clears it',()=>{
+  const s=stateWith([item('1','経済','encountered','word:10'),item('2','新聞','encountered','word:20')]);
+  const attempt=(id,verdict,at)=>({id,taskId:'t1',answer:'x',createdAt:at,updatedAt:at,reviewedAt:at,
+    targets:[{ref:'T1',recordId:'1',lemma:'経済',sense:'経済义'}],
+    review:{verdict,confidence:.9,targets:[{ref:'T1',verdict,confidence:.9}]}});
+  s.output.tasks=[{id:'t1',title:'t',instruction:'x',createdAt:new Date().toISOString(),targets:[]}];
+  const rows=[...rowsFor('word:10',9000),...rowsFor('word:20',5)];
+  s.output.attempts=[attempt('a1','needs_work',new Date(Date.now()-86400000).toISOString())];
+  let ranked=C.graphRecommend(s,{graphRows:rows,limit:2});
+  assert.equal(ranked[0].item.lemma,'経済');assert.equal(ranked[0].category,'mistake');
+  s.output.attempts.push(attempt('a2','correct',new Date().toISOString()));
+  ranked=C.graphRecommend(s,{graphRows:rows,limit:2});
+  assert.equal(ranked.find(r=>r.item.id==='1').category,'new');
+});
+
+test('context budget reserves a quota for newsPlan so related rows cannot squeeze it out',()=>{
+  // Regression: related rows used to fill the whole 6000-char budget and
+  // newsPlan then trimmed itself to nothing (plan === undefined).
+  const filler=(id,lemma)=>({id,lemma,reading:'よみ',meaning:'义'.repeat(140),sense:'义'.repeat(140),status:'encountered',kind:'vocabulary',seenCount:5});
+  const learning=[item('t','写真','learning','word:10',{seenCount:1,meaning:'照片',sense:'照片'})];
+  for(let i=0;i<80;i++)learning.push(filler('f'+i,'語彙'+i+'番'));
+  const s=stateWith(learning);
+  const text=learning.map(x=>x.lemma).join('と');
+  const rows=[{word_uid:'word:10',kind:'frequency-newspaper',rank:3,population:2501}];
+  assert.equal(C.planReserveChars(6000),1500);
+  const ctx=C.buildLearningContext(s,text,{graphRows:rows});
+  assert.equal(ctx.maxChars,6000);assert.equal(ctx.planReserve,1500);
+  assert.ok(ctx.characters<=ctx.contextLimit&&ctx.contextLimit===4500);
+  assert.ok(ctx.data.related.length>=15); // related still fills its own quota
+  const plan=C.newsPlan(s,ctx,text,rows);
+  assert.ok(plan&&plan.items.length>=1);
+  assert.equal(plan.items[0].target[0],'写真');
+  assert.equal(plan.items[0].category,'review');
+  assert.ok(ctx.characters+JSON.stringify(plan).length<=6000);
+  // Legacy connection plan gets the same protection without graph rows.
+  const legacyState=stateWith([...learning,item('k','撮る','known',null)]);
+  legacyState.exchange={connections:{links:[['t','k','linked',1]],signals:[]}};
+  const legacyCtx=C.buildLearningContext(legacyState,text);
+  const legacyPlan=C.newsPlan(legacyState,legacyCtx,text);
+  assert.ok(legacyPlan&&legacyPlan.items.some(x=>x.target[0]==='写真'));
+  assert.ok(legacyCtx.characters+JSON.stringify(legacyPlan).length<=6000);
 });

@@ -34,7 +34,7 @@ async function generateEncoding(){
   await persist();
   await runTask('正在构造记忆编码',async signal=>{
     encodingDialog(null);updateJob('核对假名顺序、当前义项及密码本映射');
-    const context=buildLearningContext(state,item.lemma,{config:job.config.context,targetIds:[item.id]});
+    const context=buildLearningContext(state,item.lemma,{config:job.config.context,targetIds:[item.id],reservePlanChars:0});
     const payload={reading_profile:state.profile,target:aiTarget(state,item),example:p?.sentences.find(x=>x.id===target.sid)?.text||(item.contextEnabled===false?'':item.examples?.[0]?.ja)||'',codebook:job.config.codebook||'',codebook_missing:!job.config.codebook?.trim(),learning_context:context.data};
     const data=await callAI([{role:'system',content:job.config.prompts.encoding+'\n'+ANSWER_SCHEMA+'\n本请求的学习目标已由应用记录，learning_updates 返回空数组。以假名拆分、场景顺序、词义和自测为主要内容；不确定读音时先说明。'},{role:'user',content:JSON.stringify(payload)}],{json:true,maxTokens:4000,signal});
     const answer=parseChatResponse(data),at=now(),snapshot={id:requestId,at,blocks:answer.blocks,codebookUsed:!!job.config.codebook?.trim()};

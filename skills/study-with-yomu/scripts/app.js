@@ -689,14 +689,62 @@ function reviewSignals(s){
  const grades=new Map(),nowMs=Date.now();
  for(const r of s.history.reviews){
    const t=Date.parse(r.at);
-   if(t>(grades.get(r.itemId)?.time||0))grades.set(r.itemId,{time:t,miss:r.grade==='again',due:Date.parse(r.dueAt)<=nowMs});
+   if(Number.isFinite(t)&&t>(grades.get(r.itemId)?.time||0))grades.set(r.itemId,{time:t,grade:r.grade,miss:r.grade==='again',dueAt:r.dueAt||'',due:Date.parse(r.dueAt)<=nowMs});
  }
  for(const [id,time,ok] of s.exchange?.connections?.signals||[]){
-   if(time>(grades.get(id)?.time||0))grades.set(id,{time,miss:!ok});
+   if(time>(grades.get(id)?.time||0))grades.set(id,{...grades.get(id),time,miss:!ok,signal:true});
  }
- const misses=new Set(s.output.attempts.slice(-20).filter(t=>!t.disputed&&t.review?.confidence>=.7).flatMap(t=>t.targets.filter(x=>t.review.targets?.some(v=>v.ref===x.ref&&v.confidence>=.7&&v.verdict==='needs_work')).map(x=>x.recordId)));
+ // Recent mistakes: latest output verdict per target wins, so a later
+ // correct use clears an earlier needs_work instead of haunting forever.
+ const misses=new Map();
+ const attempts=[...s.output.attempts].sort((a,b)=>String(a.reviewedAt||a.updatedAt||a.createdAt).localeCompare(String(b.reviewedAt||b.updatedAt||b.createdAt))).slice(-20);
+ for(const t of attempts){
+   if(t.disputed||!(t.review?.confidence>=.7))continue;
+   const time=Date.parse(t.reviewedAt||t.updatedAt||t.createdAt)||nowMs;
+   for(const x of t.targets||[]){
+     const verdict=t.review.targets?.find(v=>v.ref===x.ref&&v.confidence>=.7)?.verdict;
+     if(verdict==='needs_work')misses.set(x.recordId,time);
+     else if(verdict==='correct'&&time>=(misses.get(x.recordId)||0))misses.delete(x.recordId);
+   }
+ }
  const recent=new Set(s.output.tasks.slice(-5).flatMap(t=>(t.targets||[]).map(x=>x.recordId)));
  return {grades,misses,recent,nowMs};
+}
+// Unified recommendation scoring, shared by graph recommend, the legacy
+// connection plan, the web UI and the skill CLI (same Core code): recent
+// mistakes and due reviews outweigh a high-frequency new word, but frequency
+// coverage still lifts a useful new word above a rare learning word.
+//   mistake (<=30d) +6 | due +4 (+0.05/overdue day, cap +1.5)
+//   learning +2.5 | encountered/new +1 | frequency utility*3 + coverage*.5
+//   connection bonus capped +2 (+1 if the partner is in the text)
+//   penalties: recent output task -1, reviewed today (not missed) -1
+const RECOMMEND_WEIGHTS={mistake:6,due:4,overduePerDay:.05,overdueCap:1.5,learning:2.5,new:1,frequency:3,coverage:.5,connectionCap:2,matchedContext:1,recentTaskPenalty:1,reviewedTodayPenalty:1};
+const RECOMMEND_CATEGORIES={mistake:'错题',review:'复习',new:'新词'};
+const RECENT_MISTAKE_MS=30*86400000;
+function recommendation(item,{grades,misses,recent,nowMs},{utility=null,coverage=0,bestRegister='',connectionBonus=0,matchedContext=false}={}){
+ const review=grades.get(item.id);
+ const mistakeAt=Math.max(review?.miss?review.time||0:0,misses.get(item.id)||0);
+ const recentMistake=!!mistakeAt&&nowMs-mistakeAt<=RECENT_MISTAKE_MS;
+ const dueAtMs=Date.parse(review?.dueAt||''),due=Number.isFinite(dueAtMs)&&dueAtMs<=nowMs;
+ const overdueDays=due?Math.max(0,Math.floor((nowMs-dueAtMs)/86400000)):0;
+ const category=recentMistake?'mistake':due||item.status==='learning'?'review':'new';
+ const reasons=[];
+ if(recentMistake)reasons.push('mistake:近期错题');
+ if(due)reasons.push(overdueDays>=1?'review:到期复习（逾期'+overdueDays+'天）':'review:到期复习');
+ if(item.status==='learning')reasons.push('learning:学习中');
+ else if(category==='new')reasons.push('new:新词（已遇见未学）');
+ if(utility!=null)reasons.push('frequency:'+(bestRegister?bestRegister+' ':'')+(utility>=.6?'高频':utility>=.4?'中频':'低频')+'覆盖');
+ if(connectionBonus>0)reasons.push('connection:有熟悉的连接词可搭桥');
+ const breakdown={
+   mistake:recentMistake?RECOMMEND_WEIGHTS.mistake:0,
+   due:due?RECOMMEND_WEIGHTS.due+Math.min(RECOMMEND_WEIGHTS.overdueCap,overdueDays*RECOMMEND_WEIGHTS.overduePerDay):0,
+   state:item.status==='learning'?RECOMMEND_WEIGHTS.learning:RECOMMEND_WEIGHTS.new,
+   frequency:utility==null?0:utility*RECOMMEND_WEIGHTS.frequency+coverage*RECOMMEND_WEIGHTS.coverage,
+   connection:Math.min(RECOMMEND_WEIGHTS.connectionCap,Math.max(0,connectionBonus))+(matchedContext?RECOMMEND_WEIGHTS.matchedContext:0),
+   penalty:(recent.has(item.id)?RECOMMEND_WEIGHTS.recentTaskPenalty:0)+(review&&!review.miss&&nowMs>=review.time&&nowMs-review.time<86400000?RECOMMEND_WEIGHTS.reviewedTodayPenalty:0),
+ };
+ const score=breakdown.mistake+breakdown.due+breakdown.state+breakdown.frequency+breakdown.connection-breakdown.penalty;
+ return {category,categoryLabel:RECOMMEND_CATEGORIES[category],reasons,score,breakdown,dueAt:review?.dueAt||'',mistakeAt:mistakeAt?new Date(mistakeAt).toISOString():''};
 }
 // graphRows: [{word_uid,kind,rank,population}] from the Turso frequency table.
 function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
@@ -704,7 +752,7 @@ function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
  const byWord=new Map();
  for(const row of graphRows){const uid=str(row?.word_uid||row?.wordUid,120);if(!uid)continue;if(!byWord.has(uid))byWord.set(uid,[]);byWord.get(uid).push(row);}
  if(!byWord.size)return [];
- const {grades,misses,recent,nowMs}=reviewSignals(s);
+ const signals=reviewSignals(s);
  const partners=new Map();
  for(const {a,b,kind,weight} of teachingLinks(s))for(const [x,y] of [[a,b],[b,a]]){
    const bonus=weight+(kind==='suggested'?0:1)+((y.status==='known'||y.seenCount>=3)?1:0);
@@ -718,15 +766,10 @@ function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
    const wordUid=graphWordUid(item),rows=wordUid&&byWord.get(wordUid);
    if(!rows)continue;
    const {utility,coverage,registers}=graphFrequencyUtility(rows);
-   const review=grades.get(item.id),partner=partners.get(item.id);
-   const stateScore=review?.miss||misses.has(item.id)?5:review?.due?4:item.status==='learning'?3:1;
-   const score=stateScore+utility*3+(partner?partner.bonus:0)
-     -Number(recent.has(item.id))-Number(review&&!review.miss&&nowMs-review.time<86400000||false);
+   const partner=partners.get(item.id);
    const bestRegister=Object.entries(registers).sort((a,b)=>b[1]*GRAPH_REGISTER_WEIGHTS[b[0]]-a[1]*GRAPH_REGISTER_WEIGHTS[a[0]])[0]?.[0];
-   const reasons=[review?.miss||misses.has(item.id)?'recent-miss':review?.due?'due':item.status];
-   if(bestRegister)reasons.push('frequency:'+bestRegister);
-   if(partner)reasons.push('connection');
-   ranked.push({item,score,utility,coverage,registers,uid:str(item.graphMapping?.uid,120),wordUid,reasons,partner:partner?.partner||null,partnerKind:partner?.kind||''});
+   const rec=recommendation(item,signals,{utility,coverage,bestRegister,connectionBonus:partner?.bonus||0});
+   ranked.push({item,score:rec.score,scoreBreakdown:rec.breakdown,category:rec.category,categoryLabel:rec.categoryLabel,utility,coverage,registers,uid:str(item.graphMapping?.uid,120),wordUid,reasons:rec.reasons,dueAt:rec.dueAt,partner:partner?.partner||null,partnerKind:partner?.kind||''});
  }
  ranked.sort((a,b)=>b.score-a.score||a.item.lemma.localeCompare(b.item.lemma)||a.item.id.localeCompare(b.item.id));
  // One recommendation per graph sense: duplicate records sharing a UID
@@ -737,37 +780,40 @@ function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
 }
 function newsPlan(s,ctx,text,graphRows=null){
  const links=teachingLinks(s);
+ // Matched targets come from the text itself, not only from ctx.related:
+ // related rows are budget-truncated and must not hide a plan target.
  const matched=new Set(ctx.data.related.map(row=>ctx.refs[row[0]]));
+ if(text)for(const id of learningMatchCandidates(s,text).keys())matched.add(id);
  const graph=graphRecommend(s,{graphRows,matchedIds:text?matched:null,limit:4});
  if(!links.length&&!graph.length)return;
- const {grades,misses,recent,nowMs}=reviewSignals(s);
+ const signals=reviewSignals(s);
  const candidates=new Map();
  for(const {a,b,kind,weight} of links)for(const [x,y] of [[a,b],[b,a]]){
    if(x.status==='known'||text&&!matched.has(x.id)||!x.lemma||!y.lemma)continue;
    if(['N1','N2','N3'].includes(x.jlpt)&&/N[45]/.test(s.profile.level))continue;
-   const review=grades.get(x.id),familiar=y.status==='known'||y.seenCount>=3;
-   const score=(review?.miss||misses.has(x.id)?5:review?.due?4:x.status==='learning'?3:1)
-     +weight+(kind==='suggested'?0:1)+(familiar?1:0)+(matched.has(y.id)?2:0)
-     -Number(recent.has(x.id))-Number(review&&!review.miss&&nowMs-review.time<86400000||false);
-   if(!candidates.has(x.id)||score>candidates.get(x.id).score)candidates.set(x.id,{x,y,score,kind});
+   const familiar=y.status==='known'||y.seenCount>=3;
+   const rec=recommendation(x,signals,{connectionBonus:weight+(kind==='suggested'?0:1)+(familiar?1:0),matchedContext:matched.has(y.id)});
+   if(!candidates.has(x.id)||rec.score>candidates.get(x.id).rec.score)candidates.set(x.id,{x,y,rec,kind});
  }
  const used=new Set(),items=[];
  const term=x=>[str(x.lemma,48),str(x.reading,48),str(x.sense||x.meaning,72)];
+ const round2=n=>Number(n.toFixed(2));
  // Graph recommendations first (highest priority, not mandatory); legacy
- // connection targets only fill the remaining slots.
+ // connection targets only fill the remaining slots. Both use the same
+ // scoring, category (mistake/review/new) and reasons.
  for(const rec of graph){
    if(used.has(rec.item.id))continue;
-   const item={target:term(rec.item),state:rec.item.status,source:'graph',uid:rec.uid,utility:Number(rec.utility.toFixed(3)),registers:Object.keys(rec.registers),reasons:rec.reasons};
+   const item={target:term(rec.item),state:rec.item.status,category:rec.category,categoryLabel:rec.categoryLabel,score:round2(rec.score),source:'graph',uid:rec.uid,utility:Number(rec.utility.toFixed(3)),registers:Object.keys(rec.registers),reasons:rec.reasons,...(rec.dueAt?{dueAt:rec.dueAt}:{})};
    if(rec.partner&&!used.has(rec.partner.id)&&(!text||matched.has(rec.partner.id))){
      item.context=term(rec.partner);item.basis=rec.partnerKind;used.add(rec.partner.id);
    }
    items.push(item);used.add(rec.item.id);
    if(items.length===4)break;
  }
- for(const {x,y,kind} of [...candidates.values()].sort((a,b)=>b.score-a.score)){
+ for(const {x,y,rec,kind} of [...candidates.values()].sort((a,b)=>b.rec.score-a.rec.score)){
    if(items.length===4)break;
    if(used.has(x.id)||used.has(y.id))continue;
-   const item={target:term(x),state:x.status};
+   const item={target:term(x),state:x.status,category:rec.category,categoryLabel:rec.categoryLabel,score:round2(rec.score),reasons:rec.reasons,...(rec.dueAt?{dueAt:rec.dueAt}:{})};
    if(graph.length)item.source='connections';
    if(!text||matched.has(y.id)){
      item.context=term(y);item.basis=kind;
@@ -775,13 +821,23 @@ function newsPlan(s,ctx,text,graphRows=null){
    items.push(item);used.add(x.id);used.add(y.id);
  }
  const plan=graph.length
-   ?{guidance:'图谱推荐（source=graph）为最高优先级但非强制：先满足兴趣、难度、事实与材料自然性，自然性可覆盖推荐，不要为凑词改动事实或硬塞。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',source:items.some(x=>x.source==='connections')?'graph+connections':'graph',items}
-   :{guidance:'先满足兴趣、难度和事实要求。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',items};
- while(items.length&&ctx.characters+JSON.stringify(plan).length>s.settings.context.maxChars)items.pop();
+   ?{guidance:'图谱推荐（source=graph）为最高优先级但非强制：先满足兴趣、难度、事实与材料自然性，自然性可覆盖推荐，不要为凑词改动事实或硬塞。category=mistake/review/new 分别为错题/复习/新词，reasons 说明推荐理由。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',source:items.some(x=>x.source==='connections')?'graph+connections':'graph',items}
+   :{guidance:'先满足兴趣、难度和事实要求。category=mistake/review/new 分别为错题/复习/新词，reasons 说明推荐理由。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',items};
+ const maxChars=ctx.maxChars||s.settings.context.maxChars;
+ while(items.length&&(Number(ctx.characters)||0)+JSON.stringify(plan).length>maxChars)items.pop();
  if(items.length)return plan;
 }
-function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],material=null,sentenceIds=null,personalOnly=false,graphRows=null}={}) {
+// Reserve part of the context budget for the newsPlan that will be sent
+// alongside this context, so related rows can never squeeze the plan out:
+// a quarter of maxChars, clamped to [500, 1600] (1500 at the 6000 default,
+// enough for guidance plus up to four targets with reasons).
+function planReserveChars(maxChars){return Math.max(0,Math.min(1600,Math.max(500,Math.round(maxChars*.25)),Math.max(0,maxChars-500)));}
+function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],material=null,sentenceIds=null,personalOnly=false,graphRows=null,reservePlanChars=null}={}) {
   const cfg=normalizeContextConfig(config),refs={},used=new Set(),data={columns:['ref','kind','term','reading','sense','state','seen','note','pos','jlpt','match'],related:[],weak_words:[]};
+  // Callers that never attach a newsPlan (analysis/chat/encoding) pass
+  // reservePlanChars:0 explicitly; the default keeps the plan's quota.
+  const reserve=reservePlanChars==null?planReserveChars(cfg.maxChars):Math.max(0,Math.min(cfg.maxChars,Math.round(reservePlanChars)||0));
+  const limit=Math.max(0,cfg.maxChars-reserve);
   const eligible=s.learning.filter(x=>x.contextEnabled!==false),matched=learningMatchCandidates(s,text,{material,sentenceIds});
   const priority=(a,b)=>Number(matched.get(b.id)==='bound')-Number(matched.get(a.id)==='bound')||Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||a.lastSeenAt.localeCompare(b.lastSeenAt);
   const targets=targetIds.map(id=>findLearning(s,id)).filter(x=>x&&x.contextEnabled!==false);
@@ -793,7 +849,7 @@ function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],mat
     if(used.has(item.id))return false;
     const ref='L'+(++index),row=[ref,item.kind,str(item.lemma,120),str(item.reading,100),str(item.sense||item.meaning,140),item.status,item.seenCount,targetSet.has(item.id)?str(item.notes,120):'',str(item.pos,30),str(item.jlpt,8),targetSet.has(item.id)?'target':matched.get(item.id)||'practice'];
     data[group].push(row);
-    if(JSON.stringify(data).length>cfg.maxChars){data[group].pop();return false;}
+    if(JSON.stringify(data).length>limit){data[group].pop();return false;}
     refs[ref]=item.id;used.add(item.id);return true;
   };
   for(const item of related)add('related',item);
@@ -810,10 +866,10 @@ function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],mat
   const links=referenceLinks(s,refs);
   if(links.length){
     data.connections={pairs:links,guide:'仅在原句相关时用已有联系搭桥。连线不证明近义、词源或掌握程度。'};
-    if(JSON.stringify(data).length>cfg.maxChars)delete data.connections;
+    if(JSON.stringify(data).length>limit)delete data.connections;
   }
-  const outputRows=readingOutputContext(s,refs);if(outputRows.length){data.output=outputRows;while(data.output.length&&JSON.stringify(data).length>cfg.maxChars)data.output.pop();if(!data.output.length)delete data.output;}
-  return {data,refs,characters:JSON.stringify(data).length,counts:{related:data.related.length,weakWords:data.weak_words.length,reviewGrammar:0,omitted:Math.max(0,new Set([...matched.keys(),...targetSet]).size-data.related.length)}};
+  const outputRows=readingOutputContext(s,refs);if(outputRows.length){data.output=outputRows;while(data.output.length&&JSON.stringify(data).length>limit)data.output.pop();if(!data.output.length)delete data.output;}
+  return {data,refs,characters:JSON.stringify(data).length,maxChars:cfg.maxChars,planReserve:reserve,contextLimit:limit,counts:{related:data.related.length,weakWords:data.weak_words.length,reviewGrammar:0,omitted:Math.max(0,new Set([...matched.keys(),...targetSet]).size-data.related.length)}};
 }
 function isLearningQuestion(text) {
   const q=text.trim();if(!q)return false;
@@ -1457,7 +1513,7 @@ async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,s
   let pending=[...sentenceIds],feedback=[];const accepted=[],errors=new Map(),auditCandidates=new Map();
   for(let attempt=1;attempt<=3&&pending.length;attempt++){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-    const sentences=pending.map(id=>p.sentences.find(x=>x.id===id)).filter(Boolean),text=sentences.map(x=>x.text).join(''),context=buildLearningContext(s,text,{config,material:p,sentenceIds:pending,graphRows}),input=sentences.map(x=>({id:x.id,text:x.text,units:sourceUnits(x.text).map(u=>[u.id,u.text])}));
+    const sentences=pending.map(id=>p.sentences.find(x=>x.id===id)).filter(Boolean),text=sentences.map(x=>x.text).join(''),context=buildLearningContext(s,text,{config,material:p,sentenceIds:pending,graphRows,reservePlanChars:0}),input=sentences.map(x=>({id:x.id,text:x.text,units:sourceUnits(x.text).map(u=>[u.id,u.text])}));
     onProgress({attempt,pending:[...pending],accepted:[...accepted],context});let response,failure;
     try{response=await request({sentences:input,learningContext:context,feedback,attempt,signal});if(!Array.isArray(response?.sentences))throw new Error('分析结果缺少 sentences 数组。');}
     catch(error){if(signal?.aborted||error.name==='AbortError')throw error;if(error.retryable===false)throw error;failure=error;}
@@ -1833,7 +1889,7 @@ Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sam
 Object.assign(Core,{sourceUnits,sourceSpan,learningMatchCandidates,chatLearningScope,analyzeBatch});
 Object.assign(Core,{normalizeRubyParts,furiganaSegments,renderFurigana,isNumberExpression,tokenBoundaryProblem,annotationCoverage,sentenceSupportComplete});
 Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,abortableTtsDelay,synthesizeOnlineSpeech});
-Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
+Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,RECOMMEND_WEIGHTS,RECOMMEND_CATEGORIES,planReserveChars,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
 Object.assign(Core,boardTools);
