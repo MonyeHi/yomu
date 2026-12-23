@@ -128,7 +128,7 @@ document.addEventListener('submit',async event=>{
     }else if(form.id==='output-answer-form'){
       await submitOutputAnswer(form.dataset.taskId);
     }else if(form.id==='entry-form'){
-      const raw={kind:String(f.get('kind')),lemma:String(f.get('lemma')||'').trim(),reading:String(f.get('reading')||'').trim(),pos:posName(String(f.get('pos')||'')),sense:String(f.get('sense')||'').trim(),meaning:String(f.get('meaning')||''),explanation:String(f.get('explanation')||''),notes:String(f.get('notes')||''),status:String(f.get('status')||'learning'),jlpt:String(f.get('jlpt')||'')};
+      const raw={kind:String(f.get('kind')),lemma:String(f.get('lemma')||'').trim(),reading:String(f.get('reading')||'').trim(),pos:posName(String(f.get('pos')||'')),sense:String(f.get('sense')||'').trim(),meaning:String(f.get('meaning')||''),explanation:String(f.get('explanation')||''),notes:String(f.get('notes')||''),status:String(f.get('status')||'learning'),jlpt:String(f.get('jlpt')||''),function:String(f.get('function')||'')};
       if(!raw.lemma||!hasLetters(raw.lemma)){toast('请填写词语或语法形式。',true);return;}if(isFormKind(raw.kind)){raw.pos=KIND_LABELS[raw.kind];raw.reading='';raw.lemma=normalizeForm(raw.kind,raw.lemma);}
       if(!isFormKind(raw.kind)&&!raw.sense){toast('请为这个意思填写简短的义项名称。',true);return;}
       const old=currentEntryRecord(false);const item=saveManualLearning(state,raw,{id:old?.id||null,material:getMaterial(ui.entry?.pid),annotation:f.has('furigana')?{pid:ui.entry.pid,sid:ui.entry.sid,tokenIndex:ui.entry.tokenIndex,surface:ui.entry.raw.surface,furigana:String(f.get('furigana'))}:null});if(!item)throw new Error('无法保存条目。');

@@ -40,14 +40,14 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 生成注释、回答学习更新、`save-record` 建档时，形式类条目分四类，`kind` 与规范形 `form`（存档 `lemma`）必须配套，应用会先归一化再用 regex 校验结构：
 
-- `grammar` 语法点：单宿主功能尾巴，如 `〜ている`、`〜たい`、`〜が（转折）`；接续写 `connection`（如 `V-て形`）。同形多功能用功能括注分开（`〜が（主格）` 与 `〜が（转折）` 是两条）。
+- `grammar` 语法点：单宿主功能尾巴，如 `〜ている`、`〜たい`、`〜が`；接续写 `connection`（如 `V-て形`）。form 严禁括注；同形多功能用独立 `function` 字段消歧（日语术语枚举：主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件等，单个助词必填），如 form `〜が` + function `主格` 与 function `逆接` 是两条，身份由 form+function 区分，说明写 explanation。
 - `collocation` 搭配：具体实词的习惯组合，如 `写真を撮る`、`雨が降る`、`気をつける`；动词辞书形，不带 `〜`；名词开放时恰一个 `〈N〉`（`〈N〉に乗る`）并在 meaning 注明名词范围。
 - `pattern` 句型：双槽位以上框架，如 `〈N1〉は〈N2〉です`、`〈V-た形〉り〈V-た形〉りする`；槽位只用 `〈N〉〈N1〉〈N2〉〈V-辞書形〉〈V-て形〉〈V-た形〉〈V-ない形〉〈V-ば形〉〈V-ます形〉〈A-い〉〈A-な〉〈数〉`。
 - `expression` 表达：数字日期量词读法与套语，如 `〈数〉本`、`〈月〉月〈日〉日`、`お先に失礼します`；form 不写具体数字。
 
-判定顺序：数字/套语→expression；具体实词抽掉就不成立→collocation（`雨が降る` 是搭配，不是主格语法）；槽位≥2→pattern（`〜たり〜たりする` 不是 grammar）；其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（`読んでいました`→`〜ている`、`撮りました`→`写真を撮る`），无空格、标点、中文说明（功能括注除外），异形写 explanation 不并列；`surface` 才是原文片段。旧 `grammar` 记录不自动改类。
+判定顺序：数字/套语→expression；具体实词抽掉就不成立→collocation（`雨が降る` 是搭配，不是主格语法）；槽位≥2→pattern（`〜たり〜たりする` 不是 grammar）；其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（`読んでいました`→`〜ている`、`撮りました`→`写真を撮る`），无空格、标点、中文说明与括注，异形写 explanation 不并列；`surface` 才是原文片段。旧 `grammar` 记录不自动改类。
 
-校验失败按报错改 kind/form 重生成，最多三轮；三轮仍失败不要硬建档，把候选（kind/form/surface/meaning/issues/source）写 JSON 用 `Y audit-add 文件` 进 audit 队列，汇报用户待终审。`Y audit` 列待审；用户逐条决定后 `Y audit-confirm ID [--kind K --form F]` 建档（标 AI 生成）或 `Y audit-reject ID` 驳回，不批量通过、不替用户决定。网页端分析三轮失败与聊天学习更新不合格会自动进同一 audit 队列。
+校验失败按报错改 kind/form 重生成，最多三轮；三轮仍失败不要硬建档，把候选（kind/form/surface/meaning/issues/source）写 JSON 用 `Y audit-add 文件` 进 audit 队列，汇报用户待终审。`Y audit` 列待审；用户逐条决定后 `Y audit-confirm ID [--kind K --form F --function FN]` 建档（标 AI 生成）或 `Y audit-reject ID` 驳回，不批量通过、不替用户决定。网页端分析三轮失败与聊天学习更新不合格会自动进同一 audit 队列。
 
 ### 选新闻和阅读
 

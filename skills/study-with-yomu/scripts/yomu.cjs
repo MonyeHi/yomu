@@ -185,19 +185,19 @@ async function main(){
    case 'ask':{const [pid,sid,q,tid]=args,p=loc(s.materials,pid),t=tid?loc(p.chats,tid):{sentenceId:sid==='-'?'':loc(p.sentences,sid).id,selection:'',messages:[]};const r=C.askChat(s,p,t,q);result={threadId:t.id,...C.agentRequest(s,r)};break;}
    case 'save-record':{const raw=json(args[0]),original=args[1]?loc(s.learning,args[1]):{};if(!raw||!(raw.lemma||original.lemma))throw Error('缺少 lemma');const item=C.saveManualLearning(s,{...original,...raw},{id:args[1]||null});if(typeof raw.contextEnabled==='boolean')C.setContextEnabled(item,raw.contextEnabled);result={id:item.id,kind:item.kind,lemma:item.lemma,sense:item.sense};break;}
    case 'audit':{
-    result=(s.history.formAudit||[]).filter(x=>x.status==='pending').map(x=>({id:x.id,kind:x.kind,form:x.form,surface:x.surface,meaning:x.meaning,issues:x.issues,source:x.source,at:x.at}));
+    result=(s.history.formAudit||[]).filter(x=>x.status==='pending').map(x=>({id:x.id,kind:x.kind,form:x.form,function:x.function||'',surface:x.surface,meaning:x.meaning,issues:x.issues,source:x.source,at:x.at}));
     mutate=false;break;
    }
    case 'audit-confirm':{
-    const kind=flag('kind'),form=flag('form');
-    const item=C.confirmFormAudit(s,args[0],{kind:kind||undefined,form:form||undefined});
+    const kind=flag('kind'),form=flag('form'),fn=flag('function');
+    const item=C.confirmFormAudit(s,args[0],{kind:kind||undefined,form:form||undefined,function:fn||undefined});
     result={id:item.id,kind:item.kind,lemma:item.lemma,status:item.status,origin:item.origin};break;
    }
    case 'audit-reject':{const entry=C.rejectFormAudit(s,args[0]);result={id:entry.id,status:entry.status};break;}
    case 'audit-add':{
     const raw=json(args[0]);
-    const entry=C.addFormAudit(s,{kind:raw.kind,form:raw.form||raw.lemma,surface:raw.surface,meaning:raw.meaning,explanation:raw.explanation,connection:raw.connection,example:raw.example,translation:raw.translation,jlpt:raw.jlpt},Array.isArray(raw.issues)?raw.issues:[],raw.source||'skill');
-    result={id:entry.id,kind:entry.kind,form:entry.form,status:entry.status};break;
+    const entry=C.addFormAudit(s,{kind:raw.kind,form:raw.form||raw.lemma,surface:raw.surface,meaning:raw.meaning,explanation:raw.explanation,connection:raw.connection,function:raw.function,example:raw.example,translation:raw.translation,jlpt:raw.jlpt},Array.isArray(raw.issues)?raw.issues:[],raw.source||'skill');
+    result={id:entry.id,kind:entry.kind,form:entry.form,function:entry.function||'',status:entry.status};break;
    }
    case 'delete-record':C.removeLearningRecords(s,[loc(s.learning,args[0]).id]);result={removed:args[0]};break;
    case 'merge':{if(args.length<2)throw Error('请选择保留项和待合并项');C.mergeSenseRecords(s,args[0],args.slice(1),{allowKindChange:true});result={kept:args[0]};break;}

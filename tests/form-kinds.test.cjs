@@ -14,9 +14,9 @@ test('normalizeForm strips concrete verbs, tense and politeness to canonical for
 });
 
 test('validateFormKind accepts the four canonical shapes and rejects structural mismatches',()=>{
-  for(const [kind,form] of [['grammar','〜ている'],['grammar','〜が（转折）'],['collocation','写真を撮る'],
+  for(const [kind,form,fn] of [['grammar','〜ている'],['grammar','〜が','逆接'],['collocation','写真を撮る'],
     ['collocation','〈N〉に乗る'],['pattern','〈N1〉は〈N2〉より〈A-い〉'],['expression','〈数〉本'],
-    ['expression','お先に失礼します']])assert.equal(C.validateFormKind(kind,form).ok,true,kind+' '+form);
+    ['expression','お先に失礼します']])assert.equal(C.validateFormKind(kind,form,fn).ok,true,kind+' '+form);
   const bad=[['grammar','〜たり〜たりする','pattern'],['pattern','〜ている','grammar'],
     ['collocation','〜を撮る',null],['collocation','雨が降っています',null],['grammar','が',null],
     ['expression','〜本',null],['grammar','〜ている 表示进行',null]];
@@ -98,4 +98,21 @@ test('legacy grammar records keep their kind and survive sanitize + audit round 
   assert.equal(back.learning.find(x=>x.id===legacy.id).kind,'grammar');
   assert.equal(back.history.formAudit.length,1);
   assert.equal(back.history.formAudit[0].status,'pending');
+});
+
+test('form never carries annotation; function field disambiguates identity',()=>{
+  const check=C.validateFormKind('grammar','〜が（转折）');
+  assert.equal(check.ok,true);assert.equal(check.form,'〜が');assert.equal(check.function,'逆接');
+  assert.equal(C.normalizeForm('grammar','〜に（时间）'),'〜に');
+  assert.equal(C.splitFormFunction('〜ように（比喻）').function,'比況');
+  assert.equal(C.validateFormKind('grammar','〜が').ok,false);
+  assert.equal(C.validateFormKind('grammar','〜が','主格').ok,true);
+  assert.equal(C.validateFormKind('grammar','〜が','随便').ok,false);
+  assert.notEqual(C.itemKey({kind:'grammar',lemma:'〜が',function:'主格'}),
+    C.itemKey({kind:'grammar',lemma:'〜が',function:'逆接'}));
+  const s=C.freshState();
+  const a=C.upsertLearning(s,{kind:'grammar',lemma:'〜が（主格）',meaning:'主语'});
+  const b=C.upsertLearning(s,{kind:'grammar',lemma:'〜が',function:'逆接',meaning:'转折'});
+  assert.notEqual(a.id,b.id);assert.equal(a.lemma,'〜が');assert.equal(a.function,'主格');
+  assert.equal(s.learning.filter(x=>x.lemma==='〜が').length,2);
 });
