@@ -45,10 +45,37 @@ async function graphCandidatesForText(text,signal){
   return [...byWord.values()].sort((a,b)=>b.surface.length-a.surface.length||a.surface.localeCompare(b.surface)).slice(0,120)
     .map(entry=>({...entry,readings:entry.readings.slice(0,4),senses:entry.senses.slice(0,8)}));
 }
+// Graph recommend rows: frequency/register observations for the learner's
+// own UID-mapped, not-yet-known vocabulary. Cached in memory only (never in
+// the archive); any failure returns null and callers fall back to legacy.
+let graphRowsCache=null;
+async function graphRecommendRows(signal){
+  if(!graphToken())return null;
+  const wordUids=[...new Set(state.learning
+    .filter(x=>x.kind==='vocabulary'&&x.status!=='known'&&x.contextEnabled!==false)
+    .map(x=>x.graphMapping?.wordUid||String(x.graphMapping?.uid||'').split(':sense:')[0])
+    .filter(Boolean))].slice(0,800);
+  if(!wordUids.length)return null;
+  const key=wordUids.join(',');
+  if(graphRowsCache&&graphRowsCache.key===key&&Date.now()-graphRowsCache.at<600000)return graphRowsCache.rows;
+  const rows=[];
+  for(let i=0;i<wordUids.length;i+=200){
+    const chunk=wordUids.slice(i,i+200),marks=chunk.map(()=>'?').join(',');
+    for(const row of await tursoQuery('SELECT word_uid,kind,rank,data FROM frequency WHERE word_uid IN ('+marks+')',chunk,signal)){
+      let population=null;try{population=JSON.parse(row.data||'{}').rank_population;}catch{}
+      rows.push({word_uid:row.word_uid,kind:row.kind,rank:Number(row.rank),population:Number(population)});
+    }
+  }
+  graphRowsCache={key,at:Date.now(),rows};
+  return rows.length?rows:null;
+}
+async function graphRecommendRowsOrNull(signal){
+  try{return await graphRecommendRows(signal);}catch(error){if(signal?.aborted)throw error;return null;}
+}
 function renderGraphSettings(){
   const configured=!!graphToken();
   return '<section class="panel"><div class="panel-heading"><h2>图谱词表（Turso）</h2><span class="pill '+(configured?'':'neutral')+'">'+(configured?'已填写 token':'未配置')+'</span></div>'
-    +'<p class="field-help">导入文章生成讲解前，先查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek 并锁定；查不到的词进 audit 待你确认，不直接建档。没有 token 时按原流程生成。</p>'
+    +'<p class="field-help">导入文章生成讲解前，先查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek 并锁定；查不到的词进 audit 待你确认，不直接建档。推荐（选材目标与例句复现）优先图谱推荐：按学习状态 UID、词频语域与已有 connections 排序，最高优先级但非强制，材料自然性可覆盖。没有 token 或查询失败时降级原流程。</p>'
     +'<div class="field"><label for="turso-token">Turso 只读 token</label><input id="turso-token" name="tursoToken" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 yomu-graph 的只读 token" value="'+esc(graphToken())+'">'
     +'<p class="field-help">仅存于当前浏览器 localStorage；不进学习档案、备份、导出或同步。请只填只读 token，不要填平台管理 token。</p></div>'
     +'<div class="settings-save"><button class="button secondary small" type="button" data-action="test-graph">'+icon('link')+'保存并测试查询</button><span class="tiny-text">测试会查一次「支援金」</span></div>'
@@ -59,7 +86,13 @@ async function testGraphConnection(){
   const host=$('#graph-result');
   try{
     const rows=await tursoQuery("SELECT f.word_uid,s.uid AS sense_uid,s.gloss FROM form f JOIN sense s ON s.word_uid=f.word_uid WHERE f.text='支援金' LIMIT 1");
-    if(host)host.textContent=rows.length?'查询成功：支援金 → '+rows[0].sense_uid+'（'+rows[0].gloss+'）':'已连接，但词表中没有「支援金」。';
+    let message=rows.length?'查询成功：支援金 → '+rows[0].sense_uid+'（'+rows[0].gloss+'）':'已连接，但词表中没有「支援金」。';
+    graphRowsCache=null;
+    const recommendRows=await graphRecommendRowsOrNull();
+    const top=recommendRows?Core.graphRecommend(state,{graphRows:recommendRows,limit:4}):[];
+    if(top.length)message+=' 当前图谱推荐（最高优先级、非强制）：'+top.map(rec=>rec.item.lemma+'（'+rec.reasons.join('、')+'）').join('；')+'。';
+    else if(recommendRows)message+=' 暂无可推荐的图谱条目，推荐按原流程。';
+    if(host)host.textContent=message;
     toast('Turso 图谱查询可用。');
   }catch(error){if(host)host.textContent=error.message;toast(error.message,true);}
 }

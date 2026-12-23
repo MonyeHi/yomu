@@ -930,20 +930,84 @@ function referenceLinks(s,refs,limit=4){
  return teachingLinks(s).filter(e=>e.kind!=='suggested'&&ids.has(e.a.id)&&ids.has(e.b.id))
    .slice(0,limit).map(e=>[ids.get(e.a.id),ids.get(e.b.id),e.kind]);
 }
-function newsPlan(s,ctx,text){
- const links=teachingLinks(s);
- if(!links.length)return;
- const matched=new Set(ctx.data.related.map(row=>ctx.refs[row[0]]));
+// Graph recommend: highest-priority, never mandatory. Material naturalness,
+// interest, difficulty and facts may override it. Ranking mirrors the v2
+// decision engine's utility proxy (rank-based, missing register = 0.35) over
+// the Turso lexicon layer, combined with the learner's own state by UID and
+// the existing Lichtung connections. No graph rows = legacy behaviour.
+const GRAPH_REGISTER_WEIGHTS={newspaper:1,wikipedia:.9,web:.8,subtitles:.5};
+function graphWordUid(item){return str(item?.graphMapping?.wordUid,120)||str(item?.graphMapping?.uid,120).split(':sense:')[0];}
+function graphFrequencyUtility(rows){
+ const profiles={};
+ for(const row of arr(rows)){
+   const register=str(row?.kind,40).replace(/^frequency-/,'');
+   if(!Object.hasOwn(GRAPH_REGISTER_WEIGHTS,register))continue;
+   const rank=Number(row.rank),population=Number(row.population??row.rank_population);
+   if(!Number.isFinite(rank)||rank<1||!Number.isFinite(population)||population<1)continue;
+   profiles[register]=Math.max(profiles[register]||0,Math.max(0,Math.min(1,1-(rank-1)/population)));
+ }
+ const total=Object.values(GRAPH_REGISTER_WEIGHTS).reduce((a,b)=>a+b,0);
+ const utility=Object.entries(GRAPH_REGISTER_WEIGHTS).reduce((sum,[register,weight])=>sum+weight*(profiles[register]??.35),0)/total;
+ const coverage=Object.entries(GRAPH_REGISTER_WEIGHTS).reduce((sum,[register,weight])=>sum+(register in profiles?weight:0),0)/total;
+ return {utility,coverage,registers:profiles};
+}
+function reviewSignals(s){
  const grades=new Map(),nowMs=Date.now();
  for(const r of s.history.reviews){
    const t=Date.parse(r.at);
    if(t>(grades.get(r.itemId)?.time||0))grades.set(r.itemId,{time:t,miss:r.grade==='again',due:Date.parse(r.dueAt)<=nowMs});
  }
- for(const [id,time,ok] of s.exchange.connections.signals||[]){
+ for(const [id,time,ok] of s.exchange?.connections?.signals||[]){
    if(time>(grades.get(id)?.time||0))grades.set(id,{time,miss:!ok});
  }
  const misses=new Set(s.output.attempts.slice(-20).filter(t=>!t.disputed&&t.review?.confidence>=.7).flatMap(t=>t.targets.filter(x=>t.review.targets?.some(v=>v.ref===x.ref&&v.confidence>=.7&&v.verdict==='needs_work')).map(x=>x.recordId)));
- const candidates=new Map(),recent=new Set(s.output.tasks.slice(-5).flatMap(t=>(t.targets||[]).map(x=>x.recordId)));
+ const recent=new Set(s.output.tasks.slice(-5).flatMap(t=>(t.targets||[]).map(x=>x.recordId)));
+ return {grades,misses,recent,nowMs};
+}
+// graphRows: [{word_uid,kind,rank,population}] from the Turso frequency table.
+function graphRecommend(s,{graphRows=null,matchedIds=null,limit=4}={}){
+ if(!arr(graphRows).length)return [];
+ const byWord=new Map();
+ for(const row of graphRows){const uid=str(row?.word_uid||row?.wordUid,120);if(!uid)continue;if(!byWord.has(uid))byWord.set(uid,[]);byWord.get(uid).push(row);}
+ if(!byWord.size)return [];
+ const {grades,misses,recent,nowMs}=reviewSignals(s);
+ const partners=new Map();
+ for(const {a,b,kind,weight} of teachingLinks(s))for(const [x,y] of [[a,b],[b,a]]){
+   const bonus=weight+(kind==='suggested'?0:1)+((y.status==='known'||y.seenCount>=3)?1:0);
+   if(!partners.has(x.id)||bonus>partners.get(x.id).bonus)partners.set(x.id,{partner:y,kind,bonus});
+ }
+ const ranked=[];
+ for(const item of s.learning){
+   if(item.kind!=='vocabulary'||item.status==='known'||!item.lemma||item.contextEnabled===false||isLearningSuppressed(s,item))continue;
+   if(matchedIds&&!matchedIds.has(item.id))continue;
+   if(['N1','N2','N3'].includes(item.jlpt)&&/N[45]/.test(s.profile.level))continue;
+   const wordUid=graphWordUid(item),rows=wordUid&&byWord.get(wordUid);
+   if(!rows)continue;
+   const {utility,coverage,registers}=graphFrequencyUtility(rows);
+   const review=grades.get(item.id),partner=partners.get(item.id);
+   const stateScore=review?.miss||misses.has(item.id)?5:review?.due?4:item.status==='learning'?3:1;
+   const score=stateScore+utility*3+(partner?partner.bonus:0)
+     -Number(recent.has(item.id))-Number(review&&!review.miss&&nowMs-review.time<86400000||false);
+   const bestRegister=Object.entries(registers).sort((a,b)=>b[1]*GRAPH_REGISTER_WEIGHTS[b[0]]-a[1]*GRAPH_REGISTER_WEIGHTS[a[0]])[0]?.[0];
+   const reasons=[review?.miss||misses.has(item.id)?'recent-miss':review?.due?'due':item.status];
+   if(bestRegister)reasons.push('frequency:'+bestRegister);
+   if(partner)reasons.push('connection');
+   ranked.push({item,score,utility,coverage,registers,uid:str(item.graphMapping?.uid,120),wordUid,reasons,partner:partner?.partner||null,partnerKind:partner?.kind||''});
+ }
+ ranked.sort((a,b)=>b.score-a.score||a.item.lemma.localeCompare(b.item.lemma)||a.item.id.localeCompare(b.item.id));
+ // One recommendation per graph sense: duplicate records sharing a UID
+ // (same sense split across archive rows) must not fill two slots.
+ const seenUids=new Set(),unique=[];
+ for(const rec of ranked){const key=rec.uid||rec.wordUid;if(seenUids.has(key))continue;seenUids.add(key);unique.push(rec);}
+ return unique.slice(0,Math.max(0,limit));
+}
+function newsPlan(s,ctx,text,graphRows=null){
+ const links=teachingLinks(s);
+ const matched=new Set(ctx.data.related.map(row=>ctx.refs[row[0]]));
+ const graph=graphRecommend(s,{graphRows,matchedIds:text?matched:null,limit:4});
+ if(!links.length&&!graph.length)return;
+ const {grades,misses,recent,nowMs}=reviewSignals(s);
+ const candidates=new Map();
  for(const {a,b,kind,weight} of links)for(const [x,y] of [[a,b],[b,a]]){
    if(x.status==='known'||text&&!matched.has(x.id)||!x.lemma||!y.lemma)continue;
    if(['N1','N2','N3'].includes(x.jlpt)&&/N[45]/.test(s.profile.level))continue;
@@ -955,20 +1019,34 @@ function newsPlan(s,ctx,text){
  }
  const used=new Set(),items=[];
  const term=x=>[str(x.lemma,48),str(x.reading,48),str(x.sense||x.meaning,72)];
+ // Graph recommendations first (highest priority, not mandatory); legacy
+ // connection targets only fill the remaining slots.
+ for(const rec of graph){
+   if(used.has(rec.item.id))continue;
+   const item={target:term(rec.item),state:rec.item.status,source:'graph',uid:rec.uid,utility:Number(rec.utility.toFixed(3)),registers:Object.keys(rec.registers),reasons:rec.reasons};
+   if(rec.partner&&!used.has(rec.partner.id)&&(!text||matched.has(rec.partner.id))){
+     item.context=term(rec.partner);item.basis=rec.partnerKind;used.add(rec.partner.id);
+   }
+   items.push(item);used.add(rec.item.id);
+   if(items.length===4)break;
+ }
  for(const {x,y,kind} of [...candidates.values()].sort((a,b)=>b.score-a.score)){
+   if(items.length===4)break;
    if(used.has(x.id)||used.has(y.id))continue;
    const item={target:term(x),state:x.status};
+   if(graph.length)item.source='connections';
    if(!text||matched.has(y.id)){
      item.context=term(y);item.basis=kind;
    }
    items.push(item);used.add(x.id);used.add(y.id);
-   if(items.length===4)break;
  }
- const plan={guidance:'先满足兴趣、难度和事实要求。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',items};
+ const plan=graph.length
+   ?{guidance:'图谱推荐（source=graph）为最高优先级但非强制：先满足兴趣、难度、事实与材料自然性，自然性可覆盖推荐，不要为凑词改动事实或硬塞。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',source:items.some(x=>x.source==='connections')?'graph+connections':'graph',items}
+   :{guidance:'先满足兴趣、难度和事实要求。自然复现目标，搭配词仅供选材。不要据此推断词义或词源。',items};
  while(items.length&&ctx.characters+JSON.stringify(plan).length>s.settings.context.maxChars)items.pop();
  if(items.length)return plan;
 }
-function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],material=null,sentenceIds=null,personalOnly=false}={}) {
+function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],material=null,sentenceIds=null,personalOnly=false,graphRows=null}={}) {
   const cfg=normalizeContextConfig(config),refs={},used=new Set(),data={columns:['ref','kind','term','reading','sense','state','seen','note','pos','jlpt','match'],related:[],weak_words:[]};
   const eligible=s.learning.filter(x=>x.contextEnabled!==false),matched=learningMatchCandidates(s,text,{material,sentenceIds});
   const priority=(a,b)=>Number(matched.get(b.id)==='bound')-Number(matched.get(a.id)==='bound')||Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||a.lastSeenAt.localeCompare(b.lastSeenAt);
@@ -988,6 +1066,12 @@ function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],mat
   // Supplement only learning / newly encountered vocabulary. Mastered records
   // that do not occur in this passage are never sampled into a request.
   const weak=eligible.filter(x=>x.kind==='vocabulary'&&['learning','encountered'].includes(x.status)&&!used.has(x.id)).sort((a,b)=>Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id));
+  // Graph recommend outranks the legacy weak-word order for recurrence
+  // candidates; without graph rows the legacy order is untouched.
+  if(arr(graphRows).length&&cfg.weakWords>0){
+    const rank=new Map(graphRecommend(s,{graphRows,limit:weak.length}).map((rec,i)=>[rec.item.id,i]));
+    weak.sort((a,b)=>(rank.get(a.id)??weak.length)-(rank.get(b.id)??weak.length));
+  }
   for(const item of weak.slice(0,cfg.weakWords))if(!add('weak_words',item))break;
   const links=referenceLinks(s,refs);
   if(links.length){
@@ -1635,11 +1719,11 @@ function chatLearningScope(p,thread,question){
   const meaningful=p.sentences.filter(x=>hasLetters(x.text)),i=meaningful.findIndex(x=>x.id===context.sentence_id),chosen=i>=0?meaningful.slice(Math.max(0,i-1),i+2):[];
   return {text:chosen.length?chosen.map(x=>x.text).join('\n'):context.selected_sentence,sentenceIds:chosen.map(x=>x.id),learningText:context.selected_sentence,learningSentenceIds:context.sentence_id?[context.sentence_id]:[],full:false,context};
 }
-async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true,graphCandidates=null}={}){
+async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true,graphCandidates=null,graphRows=null}={}){
   let pending=[...sentenceIds],feedback=[];const accepted=[],errors=new Map(),auditCandidates=new Map();
   for(let attempt=1;attempt<=3&&pending.length;attempt++){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-    const sentences=pending.map(id=>p.sentences.find(x=>x.id===id)).filter(Boolean),text=sentences.map(x=>x.text).join(''),context=buildLearningContext(s,text,{config,material:p,sentenceIds:pending}),input=sentences.map(x=>({id:x.id,text:x.text,units:sourceUnits(x.text).map(u=>[u.id,u.text])}));
+    const sentences=pending.map(id=>p.sentences.find(x=>x.id===id)).filter(Boolean),text=sentences.map(x=>x.text).join(''),context=buildLearningContext(s,text,{config,material:p,sentenceIds:pending,graphRows}),input=sentences.map(x=>({id:x.id,text:x.text,units:sourceUnits(x.text).map(u=>[u.id,u.text])}));
     onProgress({attempt,pending:[...pending],accepted:[...accepted],context});let response,failure;
     try{response=await request({sentences:input,learningContext:context,feedback,attempt,signal});if(!Array.isArray(response?.sentences))throw new Error('分析结果缺少 sentences 数组。');}
     catch(error){if(signal?.aborted||error.name==='AbortError')throw error;if(error.retryable===false)throw error;failure=error;}
@@ -2015,7 +2099,7 @@ Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sam
 Object.assign(Core,{sourceUnits,sourceSpan,learningMatchCandidates,chatLearningScope,analyzeBatch});
 Object.assign(Core,{normalizeRubyParts,furiganaSegments,renderFurigana,isNumberExpression,tokenBoundaryProblem,annotationCoverage,sentenceSupportComplete});
 Object.assign(Core,{ONLINE_TTS_ENDPOINT,ONLINE_TTS_CREDIT,validateTtsAudioUrl,abortableTtsDelay,synthesizeOnlineSpeech});
-Object.assign(Core,{newsPlan,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
+Object.assign(Core,{newsPlan,graphRecommend,graphFrequencyUtility,GRAPH_REGISTER_WEIGHTS,teachingLinks,CONTEXT_DEFAULTS,OLD_PROMPTS,baseItemKey,senseLabel,normalizePassageText,normalizeContextConfig,buildLearningContext,isLearningQuestion,questionTargets,recordQuestionItem,normalizeChatTarget,normalizeAnswerBlocks,parseChatResponse,answerPlainText,legacyAnswerBlocks,renderAnswerBlocks,boundedChatHistory,saveManualLearning});
 Object.assign(Core,{normalizedReading,dictionaryWordKey,groupLearningRecords,learningPage,wordMergeCandidates,normalizeWordGroupSuggestions,applyWordGrouping,resetWordGrouping,annotationReferences,chatSentenceContext,resolveChatTarget,retrySeconds,requestError,withRetry});
 Object.assign(Core,{DECISION_MODEL,DECISION_ENDPOINT,DECISION_DEFAULTS,normalizeDecisionConfig,decisionDayKey,decisionNextReset,decisionCredentialId,decisionRequestBudget,normalizeDecisionLedger,reserveDecisionSlot,pauseDecisionKey,normalizeDecisionCheck,decisionOutputRequest,parseDecisionOutput,reconcileDecisionReview,decisionDepthRequest,parseDecisionDepth});
 Object.assign(Core,boardTools);
@@ -2834,10 +2918,11 @@ async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
     const pending=meaningful(p).filter(x=>(!sentenceIds||sentenceIds.includes(x.id))&&(force||!sentenceSupportComplete(x,p.analysis?.sentences.find(a=>a.id===x.id)))),groups=[];let group=[],size=0;
     for(const sentence of pending){if(group.length&&(size+sentence.text.length>320||group.length>=4)){groups.push(group);group=[];size=0;}group.push(sentence);size+=sentence.text.length;}if(group.length)groups.push(group);
     const failures=[];p.analysisError='';
-    let graphCandidates=null;
+    let graphCandidates=null,graphRows=null;
     if(graphToken()){try{updateJob('查询图谱词表 UID 候选');graphCandidates=await graphCandidatesForText(pending.map(x=>x.text).join(''),signal);}catch(error){if(signal.aborted)throw error;graphCandidates=null;toast('图谱查询失败，本次按原流程生成：'+error.message,true);}}
+    if(graphToken()&&job.config.context.weakWords>0)graphRows=await graphRecommendRowsOrNull(signal);
     for(let i=0;i<groups.length;i++){
-      const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,graphCandidates,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
+      const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,graphCandidates,graphRows,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
         onProgress:({attempt,pending,context})=>updateJob('第 '+(i+1)+' / '+groups.length+' 批 · '+pending.length+' 句 · '+(attempt===1?'分析中':'仅重试未完成句子 '+attempt+' / 3')+' · 学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' + 复现 '+context.counts.weakWords+' 项':'')),
         request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA+'\n'+Core.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'+(graphCandidates?'\nUID 锁：user 数据中的 graph_context 是图谱检索到的义项候选。tokens 中 lemma 或 surface 与候选 surface 相同的词，必须从该候选 senses 里选本句义项，把 uid 原样写进 graph_uid；不得编造、改写或借用其他词的 UID，释义本身不得改动，只能 minimal 改编讲解。候选里没有的词 graph_uid 留空，不要新建义项。':'')},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(graphCandidates?{graph_context:graphCandidates}:{}),...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
       failures.push(...result.errors);
@@ -2862,7 +2947,8 @@ async function sendChat(question,retryId=null){
       if(allowLearning){for(const raw of targets)recordQuestionItem(state,p,raw,eventId,'直接询问「'+raw.lemma+'」'+(raw.sense?'（'+raw.sense+'）':'')+'：'+user.content);user.learningNotice=learningNoticeForEvent(eventId);await persist();refreshChat(user.id);}
       const scope=chatLearningScope(p,c,user.content);
       if(scope.context.sentence_id&&!c.sentenceId)c.sentenceId=scope.context.sentence_id;
-      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean)});
+      const graphRows=graphToken()&&job.config.context.weakWords>0?await graphRecommendRowsOrNull(signal):null;
+      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean),graphRows});
       updateJob('结合原句 · 匹配学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' · 额外复现 '+context.counts.weakWords+' 项':''));
       const prior=boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),job.config.context);
       const system=job.config.prompts.chat+'\n普通阅读对话不附密码本。用户想按自己的密码本生成示例时，提示打开目标词条的“记忆编码”按钮；禁止猜测其已有映射。\n'+job.config.prompts.learning+'\n'+ANSWER_SCHEMA+'\n'+LEARNING_SCHEMA+'\n'+(allowLearning?'按本轮提问记录学习需求。':'本轮不更新学习档案，learning_updates 必须为空数组。');
@@ -3772,10 +3858,37 @@ async function graphCandidatesForText(text,signal){
   return [...byWord.values()].sort((a,b)=>b.surface.length-a.surface.length||a.surface.localeCompare(b.surface)).slice(0,120)
     .map(entry=>({...entry,readings:entry.readings.slice(0,4),senses:entry.senses.slice(0,8)}));
 }
+// Graph recommend rows: frequency/register observations for the learner's
+// own UID-mapped, not-yet-known vocabulary. Cached in memory only (never in
+// the archive); any failure returns null and callers fall back to legacy.
+let graphRowsCache=null;
+async function graphRecommendRows(signal){
+  if(!graphToken())return null;
+  const wordUids=[...new Set(state.learning
+    .filter(x=>x.kind==='vocabulary'&&x.status!=='known'&&x.contextEnabled!==false)
+    .map(x=>x.graphMapping?.wordUid||String(x.graphMapping?.uid||'').split(':sense:')[0])
+    .filter(Boolean))].slice(0,800);
+  if(!wordUids.length)return null;
+  const key=wordUids.join(',');
+  if(graphRowsCache&&graphRowsCache.key===key&&Date.now()-graphRowsCache.at<600000)return graphRowsCache.rows;
+  const rows=[];
+  for(let i=0;i<wordUids.length;i+=200){
+    const chunk=wordUids.slice(i,i+200),marks=chunk.map(()=>'?').join(',');
+    for(const row of await tursoQuery('SELECT word_uid,kind,rank,data FROM frequency WHERE word_uid IN ('+marks+')',chunk,signal)){
+      let population=null;try{population=JSON.parse(row.data||'{}').rank_population;}catch{}
+      rows.push({word_uid:row.word_uid,kind:row.kind,rank:Number(row.rank),population:Number(population)});
+    }
+  }
+  graphRowsCache={key,at:Date.now(),rows};
+  return rows.length?rows:null;
+}
+async function graphRecommendRowsOrNull(signal){
+  try{return await graphRecommendRows(signal);}catch(error){if(signal?.aborted)throw error;return null;}
+}
 function renderGraphSettings(){
   const configured=!!graphToken();
   return '<section class="panel"><div class="panel-heading"><h2>图谱词表（Turso）</h2><span class="pill '+(configured?'':'neutral')+'">'+(configured?'已填写 token':'未配置')+'</span></div>'
-    +'<p class="field-help">导入文章生成讲解前，先查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek 并锁定；查不到的词进 audit 待你确认，不直接建档。没有 token 时按原流程生成。</p>'
+    +'<p class="field-help">导入文章生成讲解前，先查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek 并锁定；查不到的词进 audit 待你确认，不直接建档。推荐（选材目标与例句复现）优先图谱推荐：按学习状态 UID、词频语域与已有 connections 排序，最高优先级但非强制，材料自然性可覆盖。没有 token 或查询失败时降级原流程。</p>'
     +'<div class="field"><label for="turso-token">Turso 只读 token</label><input id="turso-token" name="tursoToken" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 yomu-graph 的只读 token" value="'+esc(graphToken())+'">'
     +'<p class="field-help">仅存于当前浏览器 localStorage；不进学习档案、备份、导出或同步。请只填只读 token，不要填平台管理 token。</p></div>'
     +'<div class="settings-save"><button class="button secondary small" type="button" data-action="test-graph">'+icon('link')+'保存并测试查询</button><span class="tiny-text">测试会查一次「支援金」</span></div>'
@@ -3786,7 +3899,13 @@ async function testGraphConnection(){
   const host=$('#graph-result');
   try{
     const rows=await tursoQuery("SELECT f.word_uid,s.uid AS sense_uid,s.gloss FROM form f JOIN sense s ON s.word_uid=f.word_uid WHERE f.text='支援金' LIMIT 1");
-    if(host)host.textContent=rows.length?'查询成功：支援金 → '+rows[0].sense_uid+'（'+rows[0].gloss+'）':'已连接，但词表中没有「支援金」。';
+    let message=rows.length?'查询成功：支援金 → '+rows[0].sense_uid+'（'+rows[0].gloss+'）':'已连接，但词表中没有「支援金」。';
+    graphRowsCache=null;
+    const recommendRows=await graphRecommendRowsOrNull();
+    const top=recommendRows?Core.graphRecommend(state,{graphRows:recommendRows,limit:4}):[];
+    if(top.length)message+=' 当前图谱推荐（最高优先级、非强制）：'+top.map(rec=>rec.item.lemma+'（'+rec.reasons.join('、')+'）').join('；')+'。';
+    else if(recommendRows)message+=' 暂无可推荐的图谱条目，推荐按原流程。';
+    if(host)host.textContent=message;
     toast('Turso 图谱查询可用。');
   }catch(error){if(host)host.textContent=error.message;toast(error.message,true);}
 }

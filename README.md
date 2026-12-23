@@ -15,6 +15,8 @@ Lichtung 将学习白板同步到同一私库的 `lichtung/graph.json` 后，Yom
 
 选材时用 `prepare-news` 获取最多四组复现目标，再用 `prepare-news passage.txt` 检查原文中的义项。优先考虑近期失误、到期复习、熟悉的搭配和主题偏好。只在发现结果与学习分片一致时才采用高分建议，且仅用来辅助选材。解释和练习可参考已连接的义项；不会因为相连就判定同义或计入掌握。停用的记录、已忽略的关系及合并掉的旧编号不会作为连接提供给模型。无连接时沿用原流程。
 
+图谱推荐（graph recommend）为最高优先级、非强制：环境变量 `YOMU_TURSO_TOKEN` 有 Turso 只读 token 时，`prepare-news` 按学习状态 UID、词频语域（newspaper/wikipedia/web/subtitles）与已有 connections 排序目标（`source=graph`），连接目标只补位；网页端填 token 后设置页可看当前推荐，分析/聊天的额外复现词也按图谱推荐排序。材料自然性可覆盖推荐。无 token、查询失败或无 UID 条目时降级原逻辑，audit 规则不变。
+
 ## 网页学习
 
 两种网页版都直接用 DeepSeek 生成逐句讲解、接续对话、组织义项、出题和批改。可以启用 Gemini Decisions 做评分复核和讲解深度判断。达到设置的本机上限、额度不足或服务不可用时，沿用 DeepSeek。网页只将密钥发送给相应服务。个人定制 HTML 按文件持有者使用，程序仓库的下载包不包含任何人的密钥。

@@ -71,6 +71,40 @@ async function syncInfo(){
      status:localPending===null?'needs-check':localPending?(remoteChanged?'both-changed':'local-ahead'):(remoteChanged?'remote-ahead':'up-to-date')};
  }catch(error){return {...report,reason:error.message};}
 }
+// Frequency/register rows for graph recommend, keyed by the learner's own
+// graphMapping word UIDs. Token comes only from YOMU_TURSO_TOKEN in the
+// environment; YOMU_TURSO_URL overrides the endpoint for local testing.
+async function graphRecommendRows(s){
+ const token=process.env.YOMU_TURSO_TOKEN||'';
+ if(!token)return {rows:null,status:{status:'no-token'}};
+ const wordUids=[...new Set(s.learning
+  .filter(x=>x.kind==='vocabulary'&&x.status!=='known'&&x.contextEnabled!==false)
+  .map(x=>x.graphMapping?.wordUid||String(x.graphMapping?.uid||'').split(':sense:')[0])
+  .filter(Boolean))].slice(0,800);
+ if(!wordUids.length)return {rows:null,status:{status:'no-uid'}};
+ const url=process.env.YOMU_TURSO_URL||'https://yomu-graph-monye.aws-ap-northeast-1.turso.io/v2/pipeline';
+ try{
+  const rows=[];
+  for(let i=0;i<wordUids.length;i+=200){
+   const chunk=wordUids.slice(i,i+200),marks=chunk.map(()=>'?').join(',');
+   const stmt={sql:'SELECT word_uid,kind,rank,data FROM frequency WHERE word_uid IN ('+marks+')',args:chunk.map(value=>({type:'text',value}))};
+   const response=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({requests:[{type:'execute',stmt},{type:'close'}]}),signal:AbortSignal.timeout(15000)});
+   if(!response.ok)throw Error('Turso 查询失败（'+response.status+'）');
+   const data=await response.json(),first=data.results?.[0];
+   if(first?.type==='error')throw Error('Turso 查询失败：'+String(first.error?.message||'').slice(0,200));
+   const result=first?.response?.result;if(!result)continue;
+   const cols=result.cols.map(c=>c.name);
+   for(const row of result.rows){
+    const cell=Object.fromEntries(row.map((c,j)=>[cols[j],c?.value??null]));
+    let population=null;try{population=JSON.parse(cell.data||'{}').rank_population;}catch{}
+    rows.push({word_uid:cell.word_uid,kind:cell.kind,rank:Number(cell.rank),population:Number(population)});
+   }
+  }
+  return rows.length?{rows,status:{status:'ok',candidates:C.graphRecommend(s,{graphRows:rows,limit:800}).length}}:{rows:null,status:{status:'no-rows'}};
+ }catch(error){
+  return {rows:null,status:{status:'error',reason:String(error.message||error).replaceAll(token,'[token 已隐藏]').slice(0,200)}};
+ }
+}
 async function main(){
  if(cmd==='sync-info')return syncInfo();
  if(cmd==='help'){return 'sync-info [--remote] | init | summary | where KIND ID | get KIND ID [--fields ...] | find KIND FIELD REGEX [--limit N --fields ...] | prepare-news [TEXTFILE] | split TEXTFILE | add TEXTFILE [TITLE] | import FILE | export FILE | backup FILE | reader HTML | review PID HTML [paper|bamboo|indigo] | config NAME [VALUE] | board-input PID SID | save-board PID SID JSONFILE | board-status PID SID [--remote] | read PID SID | finish PID | tasks [PID] | hint TID | draft TID TEXT | submit TID TEXT | inbox | request ID | answer ID JSONFILE | ask PID SID QUESTION [THREAD_ID] | save-record JSONFILE [ID] | audit | audit-confirm ID [--kind KIND --form FORM] | audit-reject ID | audit-add JSONFILE | delete-record ID | merge KEEP_ID OTHER_ID... | sync [PRIVATE_REPO] | verify | unread [PID] | status | words [--limit N] | lookup QUERY | materials';}
@@ -133,9 +167,14 @@ async function main(){
     result=s.materials.slice().sort((a,b)=>stamp(b).localeCompare(stamp(a))||b.createdAt.localeCompare(a.createdAt)).map(p=>{const u=unreadInfo(p);return {id:p.id,title:p.title,createdAt:p.createdAt,lastReadAt:p.lastReadAt||activity.get(p.id)||null,completed:!!p.completedAt,read:u.readIds.length,total:u.list.length,firstUnread:u.first?u.first.id:null};});mutate=false;break;
    }
    case 'prepare-news':{
-    const text=args[0]?read(args[0]):'',ctx=C.buildLearningContext(s,text);
-    const plan=C.newsPlan(s,ctx,text);
-    result={profile:s.profile,instructions:s.settings.study.news,...(plan?{plan}:{}),learning:ctx.data,recent_topics:s.materials.slice(-5).map(p=>p.title)};mutate=false;break;
+    const text=args[0]?read(args[0]):'';
+    // Graph recommend first when a Turso read-only token is in the
+    // environment (never read from or written to any file). No token, no
+    // UID-mapped items, or any query failure falls back to the legacy plan.
+    const graph=await graphRecommendRows(s);
+    const ctx=C.buildLearningContext(s,text,{graphRows:graph.rows});
+    const plan=C.newsPlan(s,ctx,text,graph.rows);
+    result={profile:s.profile,instructions:s.settings.study.news,...(plan?{plan}:{}),graph_recommend:graph.status,learning:ctx.data,recent_topics:s.materials.slice(-5).map(p=>p.title)};mutate=false;break;
    }
    case 'config':{
     const key=args[0],p=s.settings.study;if(!key){result=p;mutate=false;break;}

@@ -163,10 +163,11 @@ async function analyzeMaterial(id,force=false,{sentenceIds=null}={}){
     const pending=meaningful(p).filter(x=>(!sentenceIds||sentenceIds.includes(x.id))&&(force||!sentenceSupportComplete(x,p.analysis?.sentences.find(a=>a.id===x.id)))),groups=[];let group=[],size=0;
     for(const sentence of pending){if(group.length&&(size+sentence.text.length>320||group.length>=4)){groups.push(group);group=[];size=0;}group.push(sentence);size+=sentence.text.length;}if(group.length)groups.push(group);
     const failures=[];p.analysisError='';
-    let graphCandidates=null;
+    let graphCandidates=null,graphRows=null;
     if(graphToken()){try{updateJob('查询图谱词表 UID 候选');graphCandidates=await graphCandidatesForText(pending.map(x=>x.text).join(''),signal);}catch(error){if(signal.aborted)throw error;graphCandidates=null;toast('图谱查询失败，本次按原流程生成：'+error.message,true);}}
+    if(graphToken()&&job.config.context.weakWords>0)graphRows=await graphRecommendRowsOrNull(signal);
     for(let i=0;i<groups.length;i++){
-      const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,graphCandidates,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
+      const result=await analyzeBatch(state,p,groups[i].map(x=>x.id),{config:job.config.context,signal,requireRuby:true,graphCandidates,graphRows,save:async()=>{if(preservedSummary!==null&&p.analysis)p.analysis.summary=preservedSummary;await persist();if(ui.page==='reader'&&ui.readerId===id)render(true);},
         onProgress:({attempt,pending,context})=>updateJob('第 '+(i+1)+' / '+groups.length+' 批 · '+pending.length+' 句 · '+(attempt===1?'分析中':'仅重试未完成句子 '+attempt+' / 3')+' · 学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' + 复现 '+context.counts.weakWords+' 项':'')),
         request:({sentences,learningContext,feedback,attempt,signal})=>callAI([{role:'system',content:job.config.prompts.analysis+'\n阅读偏好：'+JSON.stringify(state.profile)+'\n'+ANALYSIS_SCHEMA+'\n'+Core.BOARD_RULES+' 将 board 放在每个 sentences 元素中。'+(graphCandidates?'\nUID 锁：user 数据中的 graph_context 是图谱检索到的义项候选。tokens 中 lemma 或 surface 与候选 surface 相同的词，必须从该候选 senses 里选本句义项，把 uid 原样写进 graph_uid；不得编造、改写或借用其他词的 UID，释义本身不得改动，只能 minimal 改编讲解。候选里没有的词 graph_uid 留空，不要新建义项。':'')},{role:'user',content:JSON.stringify({title:p.title,sentences:sentences.map(({id,text})=>({id,text})),learning_context:learningContext.counts.related||learningContext.counts.weakWords?learningContext.data:undefined,...(graphCandidates?{graph_context:graphCandidates}:{}),...(feedback.length?{repair_feedback:feedback}:{})})}],{json:true,maxTokens:16000,signal})});
       failures.push(...result.errors);
@@ -191,7 +192,8 @@ async function sendChat(question,retryId=null){
       if(allowLearning){for(const raw of targets)recordQuestionItem(state,p,raw,eventId,'直接询问「'+raw.lemma+'」'+(raw.sense?'（'+raw.sense+'）':'')+'：'+user.content);user.learningNotice=learningNoticeForEvent(eventId);await persist();refreshChat(user.id);}
       const scope=chatLearningScope(p,c,user.content);
       if(scope.context.sentence_id&&!c.sentenceId)c.sentenceId=scope.context.sentence_id;
-      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean)});
+      const graphRows=graphToken()&&job.config.context.weakWords>0?await graphRecommendRowsOrNull(signal):null;
+      const context=buildLearningContext(state,scope.learningText||scope.text,{config:job.config.context,material:p,sentenceIds:scope.learningSentenceIds||scope.sentenceIds,personalOnly:true,targetIds:targets.map(x=>findLearning(state,x)?.id).filter(Boolean),graphRows});
       updateJob('结合原句 · 匹配学习档案 '+context.counts.related+' 项'+(context.counts.weakWords?' · 额外复现 '+context.counts.weakWords+' 项':''));
       const prior=boundedChatHistory(c.contextEnabled===false?[]:c.messages.slice(0,c.messages.indexOf(user)),job.config.context);
       const system=job.config.prompts.chat+'\n普通阅读对话不附密码本。用户想按自己的密码本生成示例时，提示打开目标词条的“记忆编码”按钮；禁止猜测其已有映射。\n'+job.config.prompts.learning+'\n'+ANSWER_SCHEMA+'\n'+LEARNING_SCHEMA+'\n'+(allowLearning?'按本轮提问记录学习需求。':'本轮不更新学习档案，learning_updates 必须为空数组。');
