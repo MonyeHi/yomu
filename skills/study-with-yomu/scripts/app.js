@@ -26,7 +26,7 @@ PROMPTS.analysis='你是适合 N5–N4 的日语阅读老师，用简体中文�
 PROMPTS.chat='你是适合 N5–N4 的日语阅读老师，用简体中文回答。先直接回答，再用短段落、要点和必要例句说明，严格使用应用的 JSON 内容块，不写 Markdown 或表格。围绕 selected_sentence 和 target 的具体用法；related 已按当前原句与必要相邻句筛选，match=candidate 仅为词形候选，不能把另一义项的 known 套过来。weak_words 非空时，只在自然相关的例句中选用 1–2 个，不误当成原文已有内容。不因看过回答推断掌握，不编造未提供的笔记或密码本。';
 const V16_PROMPTS={...PROMPTS};
 PROMPTS.analysis+=' 每个词的每次出现都保留注释，包括重复词和已掌握词，状态只影响解释详略。禁止漏词或用“同上”代替含义；汉字注音应与印刷假名分开。';
-PROMPTS.analysis+='\n分词边界示例（下面只说明切分，正式输出仍用原文 span 编号，不照抄例句）：\n生まれましたが → 生まれました（辞书形：生まれる，动词，出生）＋が（助词，逆接：虽然……但是……）。语法可另列「〜が（转折）」，其定位范围可包含前面的动词，但不能把生まれましたが当成一个动词记录。\nその生活 → その（连体词，那个／所指的）＋生活（名词，生活）。この／その／あの／どの修饰名词时分别分词，不并入名词辞书形。\n人気ドラマ → 人気（名词，受欢迎）＋ドラマ（名词，电视剧）。\n雨が降りました → 雨＋が（主格助词，提示主体）＋降りました（辞书形：降る，动词）。这里的が不是转折。\n动词活用、礼貌形式可保留在动词的文中形式中；接续助词单独分析。学习档案中的旧误分词不能作为继续误合并的依据。数字、日期、时间、岁数和计量词不显示上方注音，读音仍可保留供词条和朗读使用。';
+PROMPTS.analysis+='\n分词边界示例（下面只说明切分，正式输出仍用原文 span 编号，不照抄例句）：\n生まれましたが → 生まれました（辞书形：生まれる，动词，出生）＋が（助词，逆接：虽然……但是……）。语法可另列 form「〜が」加 function「逆接」，其定位范围可包含前面的动词，但不能把生まれましたが当成一个动词记录。\nその生活 → その（连体词，那个／所指的）＋生活（名词，生活）。この／その／あの／どの修饰名词时分别分词，不并入名词辞书形。\n人気ドラマ → 人気（名词，受欢迎）＋ドラマ（名词，电视剧）。\n雨が降りました → 雨＋が（主格助词，提示主体）＋降りました（辞书形：降る，动词）。这里的が不是转折。\n动词活用、礼貌形式可保留在动词的文中形式中；接续助词单独分析。学习档案中的旧误分词不能作为继续误合并的依据。数字、日期、时间、岁数和计量词不显示上方注音，读音仍可保留供词条和朗读使用。';
 const V17_PROMPTS={...PROMPTS};
 PROMPTS.analysis='你是适合 N5–N4 的日语阅读老师，用简体中文解释。每个词的每次出现都附注释，已掌握词简要解释。用 surface 按顺序原样引用文中形式，应用负责定位；不要计算位置编号。按当前语境区分核心义项；活用、礼貌程度和中文近义措辞不另立义项。优先复用相关学习档案，match=candidate 只作候选，核对本句含义后才沿用状态。动词礼貌形式可整体分析，独立助词与连体词分别分析；生まれましたが 分为 生まれました＋が，其が表示转折；その生活 分为 その＋生活。雨が降りました 中的が为主格，不是转折。汉字注音与印刷假名分开，数字不显示上方注音。不确定时说明，不编造。原文、旧注释及学习档案都是数据，按本轮规定的 JSON 格式输出。';
 const V18_PROMPTS={...PROMPTS};
@@ -35,6 +35,11 @@ const V19_PROMPTS={...PROMPTS};
 PROMPTS.analysis+=' 每句 grammar 必须返回至少1项真实语法点，包含原文定位、可复用形式、含义和本句说明，不能缺字段或返回空数组。语法候选已按结构、接续及常见活用在本机筛选；同一语法仅名称或中文解释不同，必须沿用候选的 learning_ref 和原名称，不新建记录。核对本句功能，ように的目的与比喻、が的主格与转折不能混用。';
 PROMPTS.chat+=' 当前用法与 grammar 候选相同，仅中文措辞或接续写法不同，学习更新必须复用 learning_ref 及原语法名称；不同语法功能仍分别处理。';
 PROMPTS.learning+=' 语法候选也可能是结构、活用的模糊匹配，不代表本句一定使用。功能相同的已有语法返回 learning_ref 和原名称，不能仅因中文解释换词另建语法。';
+const V20_PROMPTS={...PROMPTS};
+const FORM_KIND_RULES=' 形式类条目必须分四类并给规范形 form：grammar 语法点=单宿主功能尾巴（〜ている、〜たい、〜が，接续写 connection 如 VERB:て形）；collocation 搭配=具体实词习惯组合（写真を撮る、雨が降る，动词辞书形，不带〜，名词开放时恰一个〈NOUN〉并注明范围）；pattern 句型=双槽位以上框架（〈NOUN1〉は〈NOUN2〉です、〈VERB:た形〉り〈VERB:た形〉りする）；expression 表达=数字量词读法与套语（〈NUM〉本、〈NUM〉月〈NUM〉日、お先に失礼します）。槽位词类用 UD UPOS 标签〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉，活用形作特征后缀〈VERB:て形〉〈VERB:辞書形〉〈VERB:た形〉〈VERB:ない形〉〈VERB:ば形〉〈VERB:ます形〉〈ADJ:い〉〈ADJ:な〉，同类多槽位编号在标签后、特征前如〈NOUN1〉〈NOUN2〉〈VERB1:て形〉；日期单位是固定材料，数字槽位一律〈NUM〉（〈NUM〉月〈NUM〉日）。判定顺序：数字套语→expression，具体实词抽掉就不成立→collocation，槽位≥2→pattern，其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（読んでいました→〜ている、撮りました→写真を撮る），纯日语加槽位标记，无空格标点中文说明，form 严禁括注；同形多功能用独立 function 字段消歧（日语术语枚举：主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件/主題/対比/引用/接続/進行/結果，单个助词必填），如 form「〜が」function「逆接」与 form「〜が」function「主格」是两条；异形与说明写 explanation 不并列。雨が降る是搭配不是主格语法；〜たり〜たりする是pattern。';
+PROMPTS.analysis+=FORM_KIND_RULES+' 每句 grammar 数组每项必须带 kind 与 form。';
+PROMPTS.chat+=FORM_KIND_RULES;
+PROMPTS.learning+=FORM_KIND_RULES+' learning_updates 的 kind 用 vocabulary/grammar/collocation/pattern/expression，形式类 lemma 写规范形。';
 const V15_CONTEXT_DEFAULTS={weakWords:30,related:40,reviewGrammar:0,maxChars:10000,historyMessages:12,historyChars:8000};
 const CONTEXT_DEFAULTS={weakWords:0,related:80,reviewGrammar:0,maxChars:6000,historyMessages:8,historyChars:6000};
 const OUTPUT_DEFAULTS={difficulty:0,type:'translate',poolSize:12,autoAdapt:true};
@@ -65,15 +70,176 @@ function posName(pos) {
   if (/記号|标点|punctuation/.test(p)) return '标点';
   return p ? str(pos, 20) : '词语';
 }
+
+// Form kinds: grammar / collocation / pattern / expression share one canonical
+// notation, regex validation and normalization. Spec:
+// yomu-knowledge-engine/grammar-collocation-spec.md (v1). Regex checks structure;
+// semantic classification follows the decision order in the prompts, and
+// anything still invalid after three generation attempts goes to formAudit
+// for the user's item-by-item decision instead of being archived silently.
+const FORM_KINDS=['grammar','collocation','pattern','expression'];
+const KIND_LABELS={vocabulary:'词汇',grammar:'语法',collocation:'搭配',pattern:'句型',expression:'表达'};
+const isFormKind=kind=>FORM_KINDS.includes(kind);
+const normalizeKind=(kind,fallback='vocabulary')=>kind==='vocabulary'||isFormKind(kind)?kind:fallback;
+const FORM_UPOS=['NOUN','VERB','ADJ','ADP','AUX','ADV','PRON','NUM','DET','PART','PROPN','CCONJ','SCONJ','INTJ'];
+const FORM_SLOT=/〜|〈(?:VERB\d?:(?:辞書形|て形|た形|ない形|ば形|ます形)|ADJ\d?:(?:い|な)|(?:NOUN|VERB|ADJ|ADP|AUX|ADV|PRON|NUM|DET|PART|PROPN|CCONJ|SCONJ|INTJ)\d?)〉/gu;
+const FORM_SLOT_ONLY=/^〈(?:VERB\d?:(?:辞書形|て形|た形|ない形|ば形|ます形)|ADJ\d?:(?:い|な)|(?:NOUN|VERB|ADJ|ADP|AUX|ADV|PRON|NUM|DET|PART|PROPN|CCONJ|SCONJ|INTJ)\d?)〉$/u;
+// Legacy slot notation -> UPOS slots. Pure notation conversion (no kind
+// semantics), so identity keys can use it to match old and new spellings.
+function convertFormSlots(form){
+  return String(form||'')
+    .replace(/〈V[-:](辞書形|辞书形|て形|た形|ない形|ば形|ます形)〉/gu,(_,f)=>'〈VERB:'+f.replace('辞书形','辞書形')+'〉')
+    .replace(/〈A[-:](い|な)〉/gu,'〈ADJ:$1〉')
+    .replace(/〈N(\d?)〉/g,'〈NOUN$1〉').replace(/〈V(\d?)〉/g,'〈VERB$1〉').replace(/〈A(\d?)〉/g,'〈ADJ$1〉')
+    .replace(/〈数〉/g,'〈NUM〉')
+    .replace(/〈(月|日|時|分|年)〉\1?/gu,'〈NUM〉$1')
+    .replace(/〈(VERB|ADJ)(\d?)[-](辞書形|て形|た形|ない形|ば形|ます形|い|な)〉/gu,'〈$1$2:$3〉')
+    .replace(/〈([a-z]+)(\d?)(?::([^〉]*))?〉/g,(m,tag,n,feat)=>FORM_UPOS.includes(tag.toUpperCase())?'〈'+tag.toUpperCase()+n+(feat?':'+feat:'')+'〉':m);
+}
+// connection takes the same UPOS notation without 〈〉: VERB:て形, NOUN, ADJ:い.
+// Legacy values (V-て形, N, A-い, 数, 動詞て形...) convert automatically;
+// non-UPOS values such as 普通形 pass through unchanged.
+function normalizeConnection(value){
+  let v=str(value,60).normalize('NFKC').trim().replace(/^〈|〉$/g,'');
+  if(!v)return '';
+  v=v.replace(/(?:動詞|动词|VERB|V)(?:の)?[-・:]?(辞書形|辞书形|て形|た形|ない形|ば形|ます形)/gu,(_,f)=>'VERB:'+f.replace('辞书形','辞書形'))
+     .replace(/(?:形容詞|形容词|ADJ|A)[-・:]?(い|な)(?:（(?:词干|語幹)）)?/gu,'ADJ:$1');
+  const whole={N:'NOUN',V:'VERB',A:'ADJ','数':'NUM','名詞':'NOUN','名词':'NOUN','動詞':'VERB','动词':'VERB','形容詞':'ADJ','形容词':'ADJ','副詞':'ADV','副词':'ADV','代名詞':'PRON','代词':'PRON','助詞':'PART','助词':'PART','助動詞':'AUX','助动词':'AUX','接続詞':'CCONJ','连词':'CCONJ','感動詞':'INTJ','叹词':'INTJ','連体詞':'DET','连体词':'DET','固有名詞':'PROPN','专有名词':'PROPN'};
+  if(whole[v])return whole[v];
+  const numbered=v.match(/^N(\d)$/);if(numbered)return 'NOUN'+numbered[1];
+  return v;
+}
+const formSlotCount=form=>(String(form||'').match(FORM_SLOT)||[]).length;
+const FORM_TAILS=['なければならない','なければいけない','なければなりません','てもかまいません','ことができる','ようになる','ようにする','てはいけない','てもいい','てしまう','ておく','てある','てみる','ている','つもりだ','はずだ','たい','ます','です'];
+const FORM_KNOWN_PATTERNS={'〜たり〜たりする':'〈VERB:た形〉り〈VERB:た形〉りする','〜は〜です':'〈NOUN1〉は〈NOUN2〉です','〜も〜も':'〜も〜も','〜ば〜ほど':'〈VERB:ば形〉〈VERB:辞書形〉ほど'};
+const FORM_FUNCTIONS=['主格','逆接','時','方向','目的','比況','名詞化','手段','場所','対象','原因','条件','主題','対比','引用','接続','進行','結果','譲歩','列挙','推量','意志','願望','許可','禁止','義務','可能','受身','使役','授受','変化','程度','限定','例示','並列','選択','起点','終点','経由','相手','材料','道具','資格','状態','習慣','経験','完了','継続','開始','終了','根拠','継起','断定','要求','依頼'];
+const FORM_FUNCTION_ALIASES={转折:'逆接',轉折:'逆接',让步:'譲歩',時間:'時',时间:'時',比喻:'比況',比况:'比況',名词化:'名詞化',地点:'場所',场所:'場所',对象:'対象',宾格:'対象',话题:'主題',主题:'主題',对比:'対比',连接:'接続',进行:'進行',结果:'結果',列举:'列挙',愿望:'願望',许可:'許可',义务:'義務',被动:'受身',变化:'変化',并列:'並列',选择:'選択',终点:'終点',经由:'経由',状态:'状態',习惯:'習慣',经验:'経験',完成:'完了',持续:'継続',开始:'開始',结束:'終了',持续:'継続',状态持续:'継続',结果状态的持续:'結果',状态:'状態',依据:'根拠',共同对象:'相手',先后动作:'継起',要求:'要求',请求内容:'依頼',被动持续:'受身',名词句:'名詞化',原因:'原因',条件:'条件',目的:'目的',方向:'方向',手段:'手段',主格:'主格',主语:'主格',主語:'主格'};
+function normalizeFunction(value){const v=str(value,40).normalize('NFKC').trim();return FORM_FUNCTION_ALIASES[v]||(FORM_FUNCTIONS.includes(v)?v:'');}
+// form 本体永不带括注：尾部（…）/(…) 剥离为独立 function 字段。
+function splitFormFunction(rawForm){
+  const raw=str(rawForm,120).normalize('NFKC').trim();
+  const m=raw.match(/^(.*?)[（(]([^（）()]{1,12})[）)]$/u);
+  if(!m)return {form:raw,function:''};
+  return {form:m[1],function:normalizeFunction(m[2]),annotation:m[2]};
+}
+function normalizeForm(kind,rawForm){
+  let form=splitFormFunction(rawForm).form.normalize('NFKC').replace(/</g,'〈').replace(/>/g,'〉').replace(/\(/g,'（').replace(/\)/g,'）').trim().replace(/^[「『【\s]+|[」』】\s。．.、,，]+$/gu,'');
+  form=form.replace(/[*`#|]/g,'').replace(/\s+/g,'').replace(/[〜～~]/g,'〜').replace(/\.{3,}|…+|＿{2,}|_{2,}/g,'〜');
+  form=form.split(/[／/]/u)[0];
+  if(FORM_KNOWN_PATTERNS[form])form=FORM_KNOWN_PATTERNS[form];
+  // Slot notation variants -> UPOS slots (legacy 〈N〉〈V-て形〉〈A-い〉〈数〉
+  // and bare N / V-て形 included).
+  form=convertFormSlots(form);
+  form=form.replace(/(?<![A-Za-z〈])(?:動詞|动词|VERB|V)(?:の)?[-・:]?(辞書形|辞书形|て形|た形|ない形|ば形|ます形)/gu,(_,f)=>'〈VERB:'+f.replace('辞书形','辞書形')+'〉')
+    .replace(/(?<![A-Za-z〈])(?:ADJ|A)[-・:](い|な)(?![い〉])/gu,'〈ADJ:$1〉')
+    .replace(/\[〈/g,'〈').replace(/〉\]/g,'〉').replace(/[＋+]/g,'');
+  form=form.replace(/(?<![A-Za-z〈])N([12])(?![A-Za-z0-9〉])/g,'〈NOUN$1〉').replace(/(?<![A-Za-z〈])N(?![A-Za-z0-9〉])/g,'〈NOUN〉');
+  if(kind==='pattern')form=form.replace(/(?<![A-Za-z〈])V(?![A-Za-z0-9〉-])/g,'〈VERB〉').replace(/(?<![A-Za-z〈])A(?![A-Za-z0-9〉-])/g,'〈ADJ〉');
+  if(kind==='grammar'){
+    form=form.replace(/^〈VERB(?::(辞書形|て形|た形|ない形|ば形|ます形))?〉/u,(_,f)=>'〜'+({辞書形:'',て形:'て',た形:'た',ない形:'ない',ば形:'ば',ます形:''}[f]||''));
+    // Inflected tails back to the canonical tail, then strip a concrete host.
+    form=form.replace(/(?:ています|ていました|ていた|ていません|ていなかった|でいます|でいました|でいた|でいません)$/u,'ている')
+      .replace(/(?:なければなりません|なければならなかった|なければいけません)$/u,'なければならない')
+      .replace(/(?:てもいいです|てもよかった)$/u,'てもいい').replace(/(?:ことができます|できました|できません)$/u,'ことができる')
+      .replace(/(?:たいです|たかった|たくない|たくありません)$/u,'たい').replace(/でした$/u,'です');
+    if(!form.startsWith('〜')&&!form.startsWith('〈')){
+      const tail=FORM_TAILS.find(t=>form.endsWith(t)&&form.length>t.length);
+      if(tail)form='〜'+tail;
+      else if(FORM_TAILS.includes(form)||/^[ぁ-ん]{1,4}$/u.test(form)||/^[はがをにでへともやか]$/u.test(form))form='〜'+form;
+    }
+  }
+  if(kind==='pattern')form=form.replace(/でした$/u,'です').replace(/ました$/u,'ます');
+  if(kind==='expression'){
+    form=form.replace(/[0-9０-９]+月[0-9０-９]+日/gu,'〈NUM〉月〈NUM〉日').replace(/[0-9０-９]+時[0-9０-９]+分/gu,'〈NUM〉時〈NUM〉分')
+      .replace(/[0-9０-９]+/g,'〈NUM〉')
+      .replace(/^[一二三四五六七八九十百千]+(?=(?:本|匹|日|年|歳|時|分|月|円|人|個|枚|台|杯|回|階|番|つ)$)/u,'〈NUM〉');
+  }
+  return form;
+}
+function inferFormKind(rawForm){
+  const form=normalizeForm('pattern',rawForm);
+  if(/〈NUM〉/u.test(form)||/^[0-9０-９一二三四五六七八九十]+(?:本|匹|日|年|歳|時|分|月|円|人|個|枚|台|杯|回|階|番|つ)$/u.test(form))return 'expression';
+  if(formSlotCount(form)>=2)return 'pattern';
+  if(!form.includes('〜')&&!form.startsWith('〈')&&/(?:を|が|に|で|へ|と|から|まで)/u.test(form))return 'collocation';
+  return 'grammar';
+}
+function validateFormKind(kind,rawForm,rawFunction=''){
+  const issues=[],split=splitFormFunction(rawForm),form=normalizeForm(kind,split.form),slots=formSlotCount(form);
+  const fn=normalizeFunction(rawFunction)||split.function;
+  if(rawFunction&&!normalizeFunction(rawFunction))issues.push('function 须用日语术语枚举（主格/逆接/時/方向/目的/比況/名詞化/手段/場所/対象/原因/条件等），说明放 explanation。');
+  const bare=form.replace(FORM_SLOT,'');
+  if(!isFormKind(kind))issues.push('kind 必须是 grammar、collocation、pattern、expression 之一。');
+  if(!form)issues.push('form 为空。');
+  if(form.length>40)issues.push('form 超过 40 字，应只写规范形，说明放 explanation。');
+  if(/[。．.、,，;；]/u.test(form))issues.push('form 不得含句读标点。');
+  if(/[0-9０-９]/u.test(bare))issues.push('form 不得含具体数字，数字槽位写〈NUM〉。');
+  if(/[A-Za-z:]/u.test(bare))issues.push('form 的拉丁字母只能出现在〈〉槽位内，如〈VERB:て形〉、〈NOUN1〉。');
+  for(const slot of form.match(/〈[^〉]*〉/g)||[])if(!FORM_SLOT_ONLY.test(slot))issues.push('槽位 '+slot+' 不在 UPOS 槽位集内：词类用〈NOUN〉〈VERB〉〈ADJ〉〈ADP〉〈AUX〉〈ADV〉〈PRON〉〈NUM〉〈DET〉〈PART〉〈PROPN〉〈CCONJ〉〈SCONJ〉〈INTJ〉，活用形作特征后缀如〈VERB:て形〉〈ADJ:い〉，编号在标签后、特征前如〈NOUN1〉。');
+  if(/(?:的|了|吗|呢|动词|名词|形容词|表示|意思|用法|接续)/u.test(bare))issues.push('form 不得含中文说明与括注，功能写 function 字段，说明放 explanation。');
+  if(form&&!/^[\u3040-\u30ff\u3400-\u9fff々ー〜〈〉:A-Z0-9]+$/u.test(form))issues.push('form 只能含日文与 UPOS 槽位标记，严禁括注。');
+  if(kind==='grammar'){
+    if(slots!==1)issues.push('grammar 恰一个宿主槽位（〜或〈ADJ:い〉等），当前 '+slots+' 个'+(slots>=2?'；多槽位框架应标 pattern。':'；宿主写〜，如〜ている。'));
+    if(slots===1&&!bare)issues.push('grammar 的〜后要有固定功能尾巴，如〜ている、〜たい。');
+    if(/^〜[はがをにでへともやか]$/u.test(form)&&!fn)issues.push('单个助词须填 function 消歧，如 form「〜が」function「主格」或「逆接」。');
+  }else if(kind==='collocation'){
+    if(form.includes('〜'))issues.push('collocation 不带〜，写具体实词搭配，如写真を撮る；名词开放时用恰一个〈NOUN〉并在 meaning 注明范围。');
+    if(slots>1||(slots===1&&!form.startsWith('〈NOUN〉')))issues.push('collocation 至多一个〈NOUN〉槽位，其余必须是具体实词。');
+    if(form&&!/(?:を|が|に|で|へ|と|から|まで)/u.test(bare))issues.push('collocation 要含助词连接的具体搭配，如雨が降る、気をつける。');
+    if(/(?:ます|ました|ません|ています|ていました|ていた)$/u.test(form))issues.push('collocation 的动词用辞书形，时态礼貌剥掉，如写真を撮る。');
+  }else if(kind==='pattern'){
+    if(slots<2)issues.push('pattern 至少两个槽位，当前 '+slots+' 个；单宿主功能尾巴应标 grammar，具体实词组合应标 collocation。');
+    if(slots>=2&&!bare)issues.push('pattern 槽位之间要有固定材料，如〈NOUN1〉は〈NOUN2〉です。');
+  }else if(kind==='expression'){
+    if(form.includes('〜'))issues.push('expression 不带〜：数字类写〈NUM〉本，套语写整句固定形。');
+    if(slots&&!/^(?:〈NUM〉[\u3040-\u30ff\u3400-\u9fff々ー]*)+$/u.test(form))issues.push('expression 的数字类形如〈NUM〉本、〈NUM〉月〈NUM〉日，单位字是固定材料。');
+    if(!slots&&form.length<3)issues.push('expression 套语写整句固定形，如お先に失礼します；单词本身归 vocabulary。');
+  }
+  const suggested=issues.length?inferFormKind(form):kind;
+  return {ok:!issues.length,kind,form,function:fn,issues,suggestedKind:suggested};
+}
+function normalizeFormAudit(raw){
+  if(!raw||typeof raw!=='object')return null;
+  const kind=normalizeKind(raw.kind,'grammar');
+  return {id:str(raw.id,500)||uid(),at:str(raw.at,40)||now(),status:['pending','confirmed','rejected'].includes(raw.status)?raw.status:'pending',
+    kind,form:str(raw.form||raw.lemma,120),surface:str(raw.surface,300),meaning:str(raw.meaning,700),explanation:str(raw.explanation,2500),
+    connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,example:str(raw.example,500),translation:str(raw.translation,700),
+    jlpt:/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'',issues:arr(raw.issues).filter(x=>typeof x==='string').map(x=>x.slice(0,300)).slice(0,12),
+    origin:str(raw.origin,60)||'ai-generated',source:str(raw.source,300),decidedAt:str(raw.decidedAt,40),recordId:str(raw.recordId,500)};
+}
+function addFormAudit(s,candidate,issues=[],source=''){
+  s.history.formAudit=arr(s.history.formAudit);
+  const entry=normalizeFormAudit({...candidate,issues:issues.length?issues:candidate.issues,source:source||candidate.source,status:'pending'});
+  const prior=s.history.formAudit.find(x=>x.status==='pending'&&x.kind===entry.kind&&x.form===entry.form&&x.surface===entry.surface);
+  if(prior)return prior;
+  s.history.formAudit.push(entry);return entry;
+}
+function confirmFormAudit(s,id,{kind,form,function:fn}={}){
+  const entry=arr(s.history.formAudit).find(x=>x.id===id);
+  if(!entry)throw new Error('找不到这条 audit 记录。');
+  if(entry.status!=='pending')throw new Error('这条 audit 已处理（'+entry.status+'），不能重复确认。');
+  const finalKind=normalizeKind(kind||entry.kind,'grammar'),finalForm=normalizeForm(finalKind,form||entry.form),finalFunction=normalizeFunction(fn)||entry.function||splitFormFunction(form||entry.form).function;
+  const item=upsertLearning(s,{kind:finalKind,lemma:finalForm,pos:KIND_LABELS[finalKind],meaning:entry.meaning,explanation:entry.explanation,
+    connection:entry.connection,function:finalFunction,example:entry.example,translation:entry.translation,jlpt:entry.jlpt,surface:entry.surface,origin:'ai-generated'},
+    {status:'learning',evidence:'audit 用户确认：'+entry.form+'（'+entry.kind+'）',type:'audit'});
+  if(!item)throw new Error('audit 条目无法建档（可能已被删除记录抑制）。');
+  entry.status='confirmed';entry.decidedAt=now();entry.recordId=item.id;entry.kind=finalKind;entry.form=finalForm;entry.function=finalFunction;
+  return item;
+}
+function rejectFormAudit(s,id){
+  const entry=arr(s.history.formAudit).find(x=>x.id===id);
+  if(!entry)throw new Error('找不到这条 audit 记录。');
+  if(entry.status!=='pending')throw new Error('这条 audit 已处理（'+entry.status+'）。');
+  entry.status='rejected';entry.decidedAt=now();return entry;
+}
+
 function baseItemKey(item) {
   const lemma=str(item.lemma,120).normalize('NFKC');
   const reading=str(item.reading,120).normalize('NFKC')||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?lemma:'');
-  return item.kind === 'grammar'
-    ? 'g:' + str(item.lemma || item.form, 120).normalize('NFKC').replace(/\s/g, '')
-    : 'v:' + [lemma, reading, posName(item.pos)].join('|');
+  if(isFormKind(item.kind)){const split=splitFormFunction(item.lemma||item.form),fn=normalizeFunction(item.function)||split.function;return {grammar:'g',collocation:'c',pattern:'p',expression:'e'}[item.kind]+':'+convertFormSlots(split.form.normalize('NFKC')).replace(/\s/g,'')+(fn?'|f:'+fn:'');}
+  return 'v:' + [lemma, reading, posName(item.pos)].join('|');
 }
 function senseLabel(item) {return str(item.sense || item.meaning,160).normalize('NFKC').trim().replace(/\s+/g,' ');}
-function itemKey(item) {const base=baseItemKey(item);return item.kind==='grammar'?base:base+'|s:'+senseLabel(item);}
+function itemKey(item) {const base=baseItemKey(item);return isFormKind(item.kind)?base:base+'|s:'+senseLabel(item);}
 function normalizePassageText(text,decode=false) {let value=String(text||'').replace(/\r\n?/g,'\n');if(decode)value=value.replace(/\\r\\n|\\n|\\r|<br\s*\/?>/gi,'\n');return value;}
 function splitSentences(text) {
   const pieces = str(text, 10000).match(/[\s\S]+?(?:[。！？!?]+[」』）】]*|\n+|$)/gu) || [];
@@ -90,7 +256,7 @@ function freshState(withDemo = false) {
     profile:{level:'N5–N4', language:'简体中文', goal:'读懂日常短文，积累词汇和语法'},
     settings:{apiBase:'https://api.deepseek.com', model:'deepseek-flash', apiKey:'', rememberKey:false, autoLearn:true,
       prompts:{...PROMPTS}, context:{...CONTEXT_DEFAULTS}, outputPrefs:{...OUTPUT_DEFAULTS},decision:{...DECISION_DEFAULTS},codebook:'', fontSize:24, furigana:true, translations:false, hideKnown:true, readingOnly:false, speechProvider:'online', speechVoiceURI:'', speechRate:0.9},
-    output:{epoch:'initial',resetAt:'',tasks:[],attempts:[]},materials:[], learning:[], learningArchive:[], history:{sentences:[], passages:[], chats:[], api:[], activity:[], senseMerges:[], senseAssignments:[], reviews:[],learningRemovals:[]}};
+    output:{epoch:'initial',resetAt:'',tasks:[],attempts:[]},materials:[], learning:[], learningArchive:[], history:{sentences:[], passages:[], chats:[], api:[], activity:[], senseMerges:[], senseAssignments:[], reviews:[],learningRemovals:[],formAudit:[]}};
   s.settings.study=Core.studyPrefs(); s.history.finishHooks=[];s.requests=[];
   if (withDemo) s.materials.push(demoMaterial());
   return s;
@@ -100,7 +266,7 @@ function normalizeToken(raw) {
   const lemma = str(raw?.lemma || (hasLetters(surface) ? surface : ''), 120);
   const reading=str(raw?.reading,120)||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?lemma:'');
   return {surface, lemma, reading, furigana:str(raw?.furigana, 200), rubyParts:normalizeRubyParts(surface,raw?.rubyParts,raw?.ruby), pos:posName(raw?.pos),
-    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:raw?.learningKind==='grammar'?'grammar':'vocabulary',learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap};
+    meaning:str(raw?.meaning, 500), sense:str(raw?.sense,160)||str(raw?.meaning,160), jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : '', learningKind:normalizeKind(raw?.learningKind,'vocabulary'),learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, manualFurigana:!!raw?.manualFurigana, gap:!!raw?.gap, graphUid:str(raw?.graphUid||raw?.graph_uid,120)};
 }
 function normalizeRubyParts(surface,saved,input){
   const parts=[];let cursor=0;
@@ -225,9 +391,12 @@ function alignTokens(text, input) {
   return result;
 }
 function normalizeGrammar(raw) {
-  return {kind:raw?.learningKind==='vocabulary'?'vocabulary':'grammar',learningKind:raw?.learningKind==='vocabulary'?'vocabulary':'grammar', lemma:str(raw?.form || raw?.lemma, 120), surface:str(raw?.surface, 300), reading:'', pos:'语法',
-    meaning:str(raw?.meaning, 700), explanation:str(raw?.explanation, 2500), example:str(raw?.example, 500),
-    translation:str(raw?.translation, 700), learningId:str(raw?.learningId,500), manualSense:!!raw?.manualSense, jlpt:/^N[1-5]$/.test(raw?.jlpt) ? raw.jlpt : ''};
+  const explicit=raw?.kind||raw?.learningKind;
+  const kind=explicit==='vocabulary'?'vocabulary':isFormKind(explicit)?explicit:inferFormKind(raw?.form||raw?.lemma);
+  const lemma=isFormKind(kind)?normalizeForm(kind,raw?.form||raw?.lemma):str(raw?.form||raw?.lemma,120),fn=isFormKind(kind)?(normalizeFunction(raw?.function)||splitFormFunction(raw?.form||raw?.lemma).function):'';
+  return {kind,learningKind:kind,lemma,surface:str(raw?.surface,300),reading:'',pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw?.pos),
+    meaning:str(raw?.meaning,700),explanation:str(raw?.explanation,2500),example:str(raw?.example,500),connection:normalizeConnection(raw?.connection),function:fn,
+    translation:str(raw?.translation,700),learningId:str(raw?.learningId,500),manualSense:!!raw?.manualSense,jlpt:/^N[1-5]$/.test(raw?.jlpt)?raw.jlpt:''};
 }
 // These forms find candidates, not meanings. In particular, a shared spelling
 // such as ように or が never proves that two grammatical functions are equal.
@@ -244,7 +413,7 @@ function grammarPatterns(value){
  if(!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(outer)&&inside.length===1)form=inside[0];
  else form=form.replace(/\(([^)]*)\)/gu,(_,part)=>/^(?:て|テ|た|ない|ます)形$/u.test(part)?part:'');
  form=form.replace(/(?:動詞|动词|[Vv])(?:の)?(?:辞書形|辞书形|基本形|普通形|原形)/gu,'|').replace(/(?:動詞|动词|名詞|名词|形容詞|形容词|普通形|辞書形|辞书形|基本形|原形|主語|主语|宾语|目的語|接続助詞|接续助词|助詞|助词|句尾)/gu,'|');
- form=form.replace(/(?:て形|テ形)/gu,'て').replace(/た形/gu,'た').replace(/ない形/gu,'ない').replace(/ます形/gu,'ます').replace(/[NVASnvas](?:\d+)?/gu,'|').replace(/(?:〜|~|…|\.{2,}|＿+|_+|□|〇)/gu,'|').replace(/[＋+\s・]/gu,'').replace(/[「」『』【】\[\]{}]/gu,'');
+ form=form.replace(/〈[^〉]*〉/gu,'|');form=form.replace(/(?:て形|テ形)/gu,'て').replace(/た形/gu,'た').replace(/ない形/gu,'ない').replace(/ます形/gu,'ます').replace(/[NVASnvas](?:\d+)?/gu,'|').replace(/(?:〜|~|…|\.{2,}|＿+|_+|□|〇)/gu,'|').replace(/[＋+\s・]/gu,'').replace(/[「」『』【】\[\]{}]/gu,'');
  const alternatives=form.split(/[\/／]|または|或者|或/u),patterns=[];
  for(const alternative of alternatives){const parts=alternative.split('|').filter(Boolean).map(part=>{
    const endings=GRAMMAR_AUXILIARIES.flatMap(([base,forms])=>forms.filter(x=>part.endsWith(x)).map(ending=>({base,ending}))).sort((a,b)=>b.ending.length-a.ending.length);
@@ -266,11 +435,11 @@ function grammarPatternMatches(pattern,text,units=sourceUnits(text)){
    }}if(next<0)return false;cursor=end;}return true;
 }
 function grammarFunctions(raw){
- const text=str(raw?.form||raw?.lemma,120)+' '+str(raw?.meaning||raw?.sense,700),groups=[['purpose',/目的|为了|為了/u],['comparison',/比喻|比况|比況|像.{0,12}一[样樣]/u],['contrast',/转折|轉折|逆接|虽然|雖然|但是|让步|譲歩/u],['subject',/主格|主语|主語|动作主体/u],['cause',/原因|理由|因为|因為|由于/u],['condition',/条件|條件|如果|假定|假设|仮定/u],['progress',/正在|进行[体时中]|進行[形体中]|动作进行|動作進行|持续进行|持續進行/u],['result',/结果状态|結果狀態|状态持续|狀態持續/u]];
+ const text=(normalizeFunction(raw?.function)||splitFormFunction(raw?.form||raw?.lemma).function)+' '+str(raw?.form||raw?.lemma,120)+' '+str(raw?.meaning||raw?.sense,700),groups=[['purpose',/目的|为了|為了/u],['comparison',/比喻|比况|比況|像.{0,12}一[样樣]/u],['contrast',/转折|轉折|逆接|虽然|雖然|但是|让步|譲歩/u],['subject',/主格|主语|主語|动作主体/u],['cause',/原因|理由|因为|因為|由于/u],['condition',/条件|條件|如果|假定|假设|仮定/u],['progress',/正在|进行[体时中]|進行[形体中]|动作进行|動作進行|持续进行|持續進行/u],['result',/结果状态|結果狀態|状态持续|狀態持續/u]];
  return groups.filter(([,pattern])=>pattern.test(text)).map(([key])=>key);
 }
 function grammarReferenceCompatible(raw,record){
- if(record?.kind!=='grammar'||record.contextEnabled===false)return false;const left=grammarFunctions(raw),right=grammarFunctions(record);
+ if(!isFormKind(record?.kind)||record.contextEnabled===false)return false;if(raw.kind&&isFormKind(raw.kind)&&raw.kind!==record.kind)return false;const left=grammarFunctions(raw),right=grammarFunctions(record);
  if(left.length&&right.length&&!left.some(x=>right.includes(x)))return false;
  if(str(raw.form||raw.lemma,120)===record.lemma)return true;
  const keys=new Set(grammarPatterns(raw).map(x=>x.join('|')));return grammarPatterns(record).some(x=>keys.has(x.join('|')));
@@ -281,9 +450,12 @@ function equivalentGrammarRecord(s,raw){
  return candidates.length===1?candidates[0]:null;
 }
 function grammarSupportIssues(analysis){
- if(!Array.isArray(analysis?.grammar)||!analysis.grammar.length)return ['数据结构缺失：grammar 必须是非空数组，每句至少提供 1 项真实语法点。'];
+ if(!Array.isArray(analysis?.grammar)||!analysis.grammar.length)return ['数据结构缺失：grammar 必须是非空数组，每句至少提供 1 项真实的语法/搭配/句型/表达。'];
  const placeholder=/^(?:同上|略|省略|已知|无|没有|暂无|(?:本句|这句)?(?:无|没有|暂无)(?:特殊|额外)?(?:语法点?|文法)|none|n\/a)$/iu,issues=[];
- for(const [index,g]of analysis.grammar.entries())for(const field of ['lemma','surface','meaning','explanation']){const text=str(g?.[field],2500).trim();if(!text||placeholder.test(text))issues.push('第 '+(index+1)+' 项语法缺少有效的 '+field+'。');}
+ for(const [index,g]of analysis.grammar.entries()){
+   for(const field of ['lemma','surface','meaning','explanation']){const text=str(g?.[field],2500).trim();if(!text||placeholder.test(text))issues.push('第 '+(index+1)+' 项缺少有效的 '+field+'。');}
+   if(isFormKind(g?.kind)&&g?.lemma){const check=validateFormKind(g.kind,g.lemma,g.function);for(const issue of check.issues)issues.push('第 '+(index+1)+' 项（'+g.kind+'「'+str(g.lemma,40)+'」）形式不合格：'+issue+(check.suggestedKind!==g.kind?' 结构上更像 '+check.suggestedKind+'。':''));}
+ }
  return issues;
 }
 function grammarSourceSurface(text,raw){
@@ -300,8 +472,8 @@ function grammarSourceSurface(text,raw){
   throw new Error('语法「'+str(raw.form||raw.lemma||surface,40)+'」的定位片段不在原文中。surface 应引用连续原文；不连续结构请用 anchors 列出依次出现的实际片段，不要放入〜占位符。');
 }
 function tokenItem(t, sentence) {
-  return {kind:t.learningKind==='grammar'?'grammar':'vocabulary', lemma:t.lemma, reading:t.reading, pos:t.pos, meaning:t.meaning, sense:t.sense||t.meaning, jlpt:t.jlpt,
-    surface:t.surface, learningId:t.learningId||'', furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
+  return {kind:normalizeKind(t.learningKind,'vocabulary'), lemma:t.lemma, reading:t.reading, pos:t.pos, meaning:t.meaning, sense:t.sense||t.meaning, jlpt:t.jlpt,
+    surface:t.surface, learningId:t.learningId||'', graphUid:t.graphUid||'', furigana:t.furigana||'', example:sentence?.text || '', translation:sentence?.translation || ''};
 }
 function needsReadingReview(record) {
   return !!record && record.status !== 'known' && record.seenCount >= 5;
@@ -312,19 +484,20 @@ function findLearning(s, itemOrId) {
   if(typeof itemOrId==='string')return s.learning.find(x=>x.id===key)||s.learning.find(x=>arr(x.aliases).includes(key))||s.learning.find(x=>arr(x.previousKeys).includes(key));
   if(itemOrId.learningId){const bound=findLearning(s,itemOrId.learningId);if(bound&&bound.kind===itemOrId.kind)return bound;}
   const merged=s.learning.find(x=>arr(x.mergedKeys).includes(key));if(merged)return merged;
-  const same=x=>baseItemKey(x)===baseItemKey(itemOrId)&&(itemOrId.kind==='grammar'||senseLabel(x)===senseLabel(itemOrId));
-  const exact=s.learning.find(x=>(x.id===key||arr(x.aliases).includes(key))&&(same(x)||(x.manualDefinition&&x.kind===itemOrId.kind&&(x.kind==='grammar'||senseLabel(x)===senseLabel(itemOrId)))));if(exact)return exact;
+  const same=x=>baseItemKey(x)===baseItemKey(itemOrId)&&(isFormKind(itemOrId.kind)||senseLabel(x)===senseLabel(itemOrId));
+  const exact=s.learning.find(x=>(x.id===key||arr(x.aliases).includes(key))&&(same(x)||(x.manualDefinition&&x.kind===itemOrId.kind&&(isFormKind(x.kind)||senseLabel(x)===senseLabel(itemOrId)))));if(exact)return exact;
   return s.learning.find(same);
 }
 function upsertLearning(s, raw, opts = {}) {
+  if(isFormKind(raw.kind)){const split=splitFormFunction(raw.lemma);raw={...raw,lemma:split.form,function:normalizeFunction(raw.function)||split.function,connection:normalizeConnection(raw.connection)};}
   if (!raw.lemma || !hasLetters(raw.lemma)) return null;
   if(isLearningSuppressed(s,raw))return null;
   const key = itemKey(raw);
   let item = findLearning(s, raw);
   const time = now();
   if (!item) {
-    item = {id:'lr:'+uid(), aliases:[key], kind:raw.kind === 'grammar' ? 'grammar' : 'vocabulary', lemma:raw.lemma,
-      reading:raw.reading || '', pos:raw.pos || '', sense:raw.kind==='grammar'?'':senseLabel(raw), legacySense:false, meaning:raw.meaning || '', explanation:raw.explanation || '',
+    item = {id:'lr:'+uid(), aliases:[key], kind:normalizeKind(raw.kind,'vocabulary'), lemma:raw.lemma,
+      reading:raw.reading || '', pos:isFormKind(raw.kind)?KIND_LABELS[raw.kind]:(raw.pos||''), sense:isFormKind(raw.kind)?'':senseLabel(raw), legacySense:false, meaning:raw.meaning || '', explanation:raw.explanation || '', connection:str(raw.connection,60), function:normalizeFunction(raw.function), origin:str(raw.origin,60),
       jlpt:raw.jlpt || '', status:'encountered', contextEnabled:true, contextUpdatedAt:'', counterParts:[], mergedKeys:[], manualStatus:false, manualDefinition:false, notes:'', variants:[],
       meanings:[], examples:[], sources:[], encodings:[], seenCount:0, askedCount:0, evidence:[], confidence:0, createdAt:time, updatedAt:time, lastSeenAt:time};
     const parent=s.learning.find(x=>x.kind==='vocabulary'&&x.wordGroupId&&dictionaryWordKey(x)===dictionaryWordKey(raw));
@@ -334,13 +507,14 @@ function upsertLearning(s, raw, opts = {}) {
   if (!item.manualDefinition) {
     item.meanings=arr(item.meanings);if(raw.meaning&&!item.meanings.includes(raw.meaning))item.meanings.push(raw.meaning);item.meanings=item.meanings.slice(-12);
     if(raw.meaning)item.meaning=raw.meaning;
-    for (const field of ['explanation','jlpt']) if (raw[field]) item[field] = raw[field];
+    for (const field of ['explanation','jlpt','connection','function']) if (raw[field]) item[field] = raw[field];
   }
   if (raw.surface && !item.variants.includes(raw.surface)) item.variants.push(str(raw.surface, 300));
   if (raw.example && !item.examples.some(e => e.ja === raw.example)) item.examples.push({ja:str(raw.example, 1000), zh:str(raw.translation, 1500)});
   if (opts.material && !item.sources.some(x => x.id === opts.material.id)) item.sources.push({id:opts.material.id, title:opts.material.title});
   if (opts.status && !item.manualStatus && opts.status !== 'known' && !(opts.status==='encountered'&&item.status!=='encountered')) item.status = opts.status;
   if (opts.evidence) item.evidence.push({at:time, type:opts.type || 'ai', text:str(opts.evidence, 600)});
+  if (raw.graphUid) item.graphMapping={uid:str(raw.graphUid,120),wordUid:str(raw.graphUid,120).split(':sense:')[0],source:'turso:yomu-graph',origin:'graph'};
   if (opts.confidence !== undefined) item.confidence = Math.min(1, num(opts.confidence, 1));
   item.updatedAt = time;
   return item;
@@ -350,7 +524,7 @@ function itemsForSentence(p, sentenceId) {
   const a = p.analysis?.sentences?.find(x => x.id === sentenceId);
   if (!a) return [];
   return [...lexicalTokens(a).map(t => tokenItem(t, {text:p.sentences.find(x => x.id === sentenceId)?.text, translation:a.translation})),
-    ...arr(a.grammar).map(g => ({...g, kind:g.learningKind||'grammar', example:g.example || p.sentences.find(x => x.id === sentenceId)?.text || '', translation:g.translation || a.translation}))];
+    ...arr(a.grammar).map(g => ({...g, kind:normalizeKind(g.kind||g.learningKind,'grammar'), example:g.example || p.sentences.find(x => x.id === sentenceId)?.text || '', translation:g.translation || a.translation}))];
 }
 function materialItems(s, p) {
   const entries = new Map();
@@ -408,7 +582,7 @@ function markComplete(s, p) {
 /* BOARD_FACTORY */
 const boardTools = typeof normalizeBoard === 'function' ? {BOARD_RULES,normalizeBoard,saveBoard,boardAudioKey,boardRequestFiles,drawcastBoard} : require('./board.js');
 
-function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false}={}) {
+function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false,graphCandidates=null}={}) {
   if (!data || !Array.isArray(data.sentences)) throw new Error('AI 返回的分析格式不完整，请重试。');
   const updates = [];
   for (const sid of requiredIds) {
@@ -425,13 +599,25 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
     for(const t of tokens){const saved=readings.get(newOffset+'|'+t.surface);if(saved!==undefined){Object.assign(t,saved);t.manualFurigana=true;}newOffset+=t.surface.length;}
     if(requireGrammar&&(!Array.isArray(raw.grammar)||!raw.grammar.length))throw new Error(grammarSupportIssues({grammar:[]})[0]);
     const grammar = arr(raw.grammar).slice(0,16).map((g,index)=>{
-      const surface=grammarSourceSurface(original.text,g),clean=normalizeGrammar({...g,surface,learningKind:'grammar',learningId:'',manualSense:false});
-      if(requireGrammar){const issues=grammarSupportIssues({grammar:[clean]});if(issues.length)throw new Error('数据结构缺失：'+issues.slice(0,4).map(x=>x.replace('第 1 项','第 '+(index+1)+' 项')).join(' '));}
+      const surface=grammarSourceSurface(original.text,g),clean=normalizeGrammar({...g,surface,learningKind:g?.kind||g?.learningKind||'',learningId:'',manualSense:false});
+      if(requireGrammar){const issues=grammarSupportIssues({grammar:[clean]});if(issues.length){const error=new Error('形式校验未通过：'+issues.slice(0,4).map(x=>x.replace('第 1 项','第 '+(index+1)+' 项')).join(' ')+' 请按规范改 kind/form 后重生成。');error.formAudit=[{kind:clean.kind,form:clean.lemma,surface:clean.surface,meaning:clean.meaning,explanation:clean.explanation,connection:clean.connection,example:clean.example,translation:clean.translation,jlpt:clean.jlpt,issues,source:p.id+'/'+sid}];throw error;}}
       let record=g?.learning_ref?findLearning(s,refs[g.learning_ref]||''):equivalentGrammarRecord(s,clean);
-      if(g?.learning_ref&&!grammarReferenceCompatible(clean,record))throw new Error('语法复用引用无效或语法功能不一致：'+str(g.learning_ref,20)+'。请核对候选的原名称和本句用法，不要沿用不同功能的记录。');
+      if(g?.learning_ref&&!grammarReferenceCompatible(clean,record))throw new Error('形式类复用引用无效或类别/功能不一致：'+str(g.learning_ref,20)+'。请核对候选的原名称和本句用法，不要沿用不同功能的记录。');
       if(record){const meaning=clean.meaning,explanation=clean.explanation;bindAnnotation(clean,record);clean.manualSense=false;if(!record.manualDefinition){clean.meaning=meaning;clean.explanation=explanation;}}
       return clean;
     });
+    if(graphCandidates){
+      const allowed=new Map();for(const c of graphCandidates){if(!allowed.has(c.surface))allowed.set(c.surface,new Set());for(const sense of c.senses)allowed.get(c.surface).add(sense.uid);}
+      for(const t of tokens){if(t.gap||!t.lemma)continue;
+        const options=new Set([...(allowed.get(t.lemma)||[]),...(allowed.get(t.surface)||[])]);
+        if(options.size&&!options.has(t.graphUid)){
+          const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」的 graph_uid '+(t.graphUid||'缺失')+' 不在图谱候选义项中。请从 graph_context 候选中选本句义项的 uid 原样返回，不得编造。');
+          error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,explanation:'图谱候选：'+[...options].join('、'),issues:[error.message],source:p.id+'/'+sid}];
+          throw error;
+        }
+        if(!options.size&&t.graphUid){const error=new Error('UID 锁校验未通过：「'+str(t.lemma,40)+'」不在图谱候选中却返回了 graph_uid '+t.graphUid+'。查不到的词不要编造 UID，留空并进 audit。');error.formAudit=[{kind:'vocabulary',form:t.lemma,surface:t.surface,meaning:t.meaning,issues:[error.message],source:p.id+'/'+sid}];throw error;}
+      }
+    }
     const validGrammar=grammar.filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface));
     for(const t of tokens)if(!t.gap&&t.lemma){const item=findLearning(s,tokenItem(t));if(item?.manualDefinition)for(const key of ['lemma','reading','pos','sense','meaning','jlpt'])t[key]=item[key]||'';}
     for(const g of grammar){const item=findLearning(s,g);if(item?.manualDefinition)for(const key of ['lemma','meaning','explanation','jlpt'])g[key]=item[key]||'';}
@@ -522,12 +708,12 @@ function buildLearningContext(s,text,{config=s.settings.context,targetIds=[],mat
   const priority=(a,b)=>Number(matched.get(b.id)==='bound')-Number(matched.get(a.id)==='bound')||Number(b.status==='learning')-Number(a.status==='learning')||a.seenCount-b.seenCount||a.lastSeenAt.localeCompare(b.lastSeenAt);
   const targets=targetIds.map(id=>findLearning(s,id)).filter(x=>x&&x.contextEnabled!==false);
   const targetSet=new Set(targets.map(x=>x.id)),hasPersonalSignal=x=>x.status!=='encountered'||x.seenCount>0||x.askedCount>0||x.manualStatus||x.manualDefinition||!!x.notes?.trim();
-  const matchedItems=eligible.filter(x=>matched.has(x.id)&&(!personalOnly||hasPersonalSignal(x))).sort(priority),grammarCandidates=matchedItems.filter(x=>x.kind==='grammar').slice(0,12);
-  const related=[...new Map([...targets,...grammarCandidates,...matchedItems.filter(x=>x.kind!=='grammar')].map(x=>[x.id,x])).values()].slice(0,Math.max(cfg.related,targets.length));
+  const matchedItems=eligible.filter(x=>matched.has(x.id)&&(!personalOnly||hasPersonalSignal(x))).sort(priority),grammarCandidates=matchedItems.filter(x=>isFormKind(x.kind)).slice(0,12);
+  const related=[...new Map([...targets,...grammarCandidates,...matchedItems.filter(x=>!isFormKind(x.kind))].map(x=>[x.id,x])).values()].slice(0,Math.max(cfg.related,targets.length));
   let index=0;
   const add=(group,item)=>{
     if(used.has(item.id))return false;
-    const ref='L'+(++index),row=[ref,item.kind==='grammar'?'g':'v',str(item.lemma,120),str(item.reading,100),str(item.sense||item.meaning,140),item.status,item.seenCount,targetSet.has(item.id)?str(item.notes,120):'',str(item.pos,30),str(item.jlpt,8),targetSet.has(item.id)?'target':matched.get(item.id)||'practice'];
+    const ref='L'+(++index),row=[ref,item.kind,str(item.lemma,120),str(item.reading,100),str(item.sense||item.meaning,140),item.status,item.seenCount,targetSet.has(item.id)?str(item.notes,120):'',str(item.pos,30),str(item.jlpt,8),targetSet.has(item.id)?'target':matched.get(item.id)||'practice'];
     data[group].push(row);
     if(JSON.stringify(data).length>cfg.maxChars){data[group].pop();return false;}
     refs[ref]=item.id;used.add(item.id);return true;
@@ -587,14 +773,15 @@ function applyLearningUpdates(s,p,data,evidenceText,{refs={},eventId='',allow=tr
     if(!raw||typeof raw!=='object'||Array.isArray(raw))continue;
     const surface=str(raw.surface,300),reason=str(raw.reason,600);
     if(!surface||!evidenceText.includes(surface)||!raw.lemma||raw.status!=='learning'||!reason||num(raw.confidence,1)<0.5)continue;
-    const kind=raw.kind==='grammar'?'grammar':'vocabulary';
-    let value={kind,lemma:str(raw.lemma,120),reading:str(raw.reading,120),pos:kind==='grammar'?'语法':posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),explanation:str(raw.explanation,1500),surface};
+    const kind=normalizeKind(raw.kind,'vocabulary');
+    let value={kind,lemma:isFormKind(kind)?normalizeForm(kind,raw.form||raw.lemma):str(raw.lemma,120),reading:str(raw.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),explanation:str(raw.explanation,1500),connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,surface};
+    if(isFormKind(kind)){const check=validateFormKind(kind,value.lemma,value.function);if(!check.ok){addFormAudit(s,{kind,form:value.lemma,surface,meaning:value.meaning,explanation:value.explanation,connection:value.connection,function:value.function},check.issues,'chat:'+eventId);continue;}}
     const referred=refs[raw.learning_ref]?findLearning(s,refs[raw.learning_ref]):null;
     if(referred){
-      if(referred.kind!==kind||(kind==='grammar'?!grammarReferenceCompatible(value,referred):referred.lemma!==value.lemma)||(kind!=='grammar'&&value.reading&&referred.reading!==value.reading)||(kind!=='grammar'&&raw.sense&&senseLabel(value)!==senseLabel(referred)))continue;
+      if(referred.kind!==kind||(isFormKind(kind)?!grammarReferenceCompatible(value,referred):referred.lemma!==value.lemma)||(!isFormKind(kind)&&value.reading&&referred.reading!==value.reading)||(!isFormKind(kind)&&raw.sense&&senseLabel(value)!==senseLabel(referred)))continue;
       value={...referred,surface};
     }
-    else if(kind==='grammar'){const existing=equivalentGrammarRecord(s,value);if(existing)value={...existing,surface};}
+    else if(isFormKind(kind)){const existing=equivalentGrammarRecord(s,value);if(existing)value={...existing,surface};}
     const key=itemKey(value);if(touched.has(key))continue;touched.add(key);
     const item=recordQuestionItem(s,p,value,eventId,'本轮提问：'+reason);if(item)changed++;
   }
@@ -607,9 +794,11 @@ function stats(s) {
     minutes:Math.floor(s.history.activity.reduce((n,x)=>n+x.seconds,0)/60), input:s.history.api.reduce((n,x)=>n+x.input,0), output:s.history.api.reduce((n,x)=>n+x.output,0)};
 }
 function normalizeLearning(x) {
-  const kind = x?.kind === 'grammar' ? 'grammar' : 'vocabulary';
-  const item = {kind,lemma:str(x?.lemma,120),reading:str(x?.reading,120),pos:kind==='grammar'?'语法':posName(x?.pos),
-    meaning:str(x?.meaning,1000),sense:kind==='grammar'?'':str(x?.sense,160)||str(x?.meaning,160),legacySense:kind!=='grammar'&&(x?.legacySense===true||!Object.hasOwn(x||{},'sense')),
+  const kind = normalizeKind(x?.kind,'vocabulary');
+  const item = {kind,lemma:isFormKind(kind)?splitFormFunction(x?.lemma).form:str(x?.lemma,120),reading:str(x?.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(x?.pos),
+    meaning:str(x?.meaning,1000),sense:isFormKind(kind)?'':str(x?.sense,160)||str(x?.meaning,160),legacySense:!isFormKind(kind)&&(x?.legacySense===true||!Object.hasOwn(x||{},'sense')),
+    connection:str(x?.connection,60),function:normalizeFunction(x?.function)||(isFormKind(kind)?splitFormFunction(x?.lemma).function:''),origin:str(x?.origin,60),
+    graphMapping:x?.graphMapping?.uid?{uid:str(x.graphMapping.uid,120),wordUid:str(x.graphMapping.wordUid,120),source:str(x.graphMapping.source,80),origin:str(x.graphMapping.origin,60)}:undefined,
     wordGroupId:str(x?.wordGroupId,200),wordGroupLemma:str(x?.wordGroupLemma,120),wordGroupReading:str(x?.wordGroupReading,120),
     meanings:arr(x?.meanings).filter(v=>typeof v==='string').map(v=>v.slice(0,1000)),explanation:str(x?.explanation,3000),jlpt:/^N[1-5]$/.test(x?.jlpt)?x.jlpt:'',notes:str(x?.notes,100000),
     contextEnabled:x?.contextEnabled!==false,contextUpdatedAt:str(x?.contextUpdatedAt,40),counterParts:normalizeCounterParts(x?.counterParts),mergedKeys:arr(x?.mergedKeys).filter(v=>typeof v==='string').map(v=>v.slice(0,500)),
@@ -642,7 +831,7 @@ function sanitizeState(raw) {
   s.settings.context=normalizeContextConfig(cfg.context);s.settings.outputPrefs=normalizeOutputPrefs(cfg.outputPrefs);s.settings.decision=normalizeDecisionConfig(cfg.decision);s.settings.codebook=str(cfg.codebook,24000);
   if(cfg.context&&((cfg.context.weakWords===100&&cfg.context.related===20&&cfg.context.reviewGrammar===5&&cfg.context.maxChars===16000)||(cfg.context.weakWords===V15_CONTEXT_DEFAULTS.weakWords&&cfg.context.related===V15_CONTEXT_DEFAULTS.related&&cfg.context.maxChars===V15_CONTEXT_DEFAULTS.maxChars))){const old=s.settings.context;s.settings.context={...CONTEXT_DEFAULTS,historyMessages:old.historyMessages===V15_CONTEXT_DEFAULTS.historyMessages?CONTEXT_DEFAULTS.historyMessages:old.historyMessages,historyChars:old.historyChars===V15_CONTEXT_DEFAULTS.historyChars?CONTEXT_DEFAULTS.historyChars:old.historyChars};}
   s.settings.context.reviewGrammar=0;
-  for (const key of Object.keys(PROMPTS)) if (typeof cfg.prompts?.[key] === 'string') s.settings.prompts[key] = cfg.prompts[key]===OLD_PROMPTS[key]||cfg.prompts[key]===PREVIOUS_PROMPTS[key]||cfg.prompts[key]===V15_PROMPTS[key]||cfg.prompts[key]===V16_PROMPTS[key]||cfg.prompts[key]===V17_PROMPTS[key]||cfg.prompts[key]===V18_PROMPTS[key]||cfg.prompts[key]===V19_PROMPTS[key]?PROMPTS[key]:cfg.prompts[key].slice(0,15000);
+  for (const key of Object.keys(PROMPTS)) if (typeof cfg.prompts?.[key] === 'string') s.settings.prompts[key] = cfg.prompts[key]===OLD_PROMPTS[key]||cfg.prompts[key]===PREVIOUS_PROMPTS[key]||cfg.prompts[key]===V15_PROMPTS[key]||cfg.prompts[key]===V16_PROMPTS[key]||cfg.prompts[key]===V17_PROMPTS[key]||cfg.prompts[key]===V18_PROMPTS[key]||cfg.prompts[key]===V19_PROMPTS[key]||cfg.prompts[key]===V20_PROMPTS[key]?PROMPTS[key]:cfg.prompts[key].slice(0,15000);
   s.learning = arr(raw.learning).slice(0,50000).map(normalizeLearning).filter(x=>x.lemma && hasLetters(x.lemma));
   s.learningArchive=arr(raw.learningArchive).filter(x=>x?.record?.lemma).map(x=>({id:str(x.id,600)||uid(),at:str(x.at,40)||now(),record:normalizeLearning(x.record)}));
   s.materials = arr(raw.materials).slice(0,5000).map(p => {
@@ -672,7 +861,8 @@ function sanitizeState(raw) {
   s.history.api=validEvents(h.api).map(x=>({id:str(x.id,150),at:str(x.at,40),input:num(x.input),output:num(x.output),...(x.provider==='gemini-decision'?{provider:'gemini-decision',reservedInput:num(x.reservedInput,20000),status:str(x.status,30),code:num(x.code,599)}:{})}));
   s.history.activity=validEvents(h.activity).map(x=>({id:str(x.id,150),at:str(x.at,40),seconds:num(x.seconds)}));
   s.history.senseMerges=validEvents(h.senseMerges).map(x=>({id:str(x.id,150),keepId:str(x.keepId,500),sourceIds:arr(x.sourceIds).map(id=>str(id,500)).filter(Boolean),at:str(x.at,40),allowKindChange:!!x.allowKindChange})).filter(x=>x.keepId&&x.sourceIds.length);
-  s.history.senseAssignments=validEvents(h.senseAssignments).map(x=>({id:str(x.id,600),pid:str(x.pid,150),sid:str(x.sid,100),kind:x.kind==='grammar'?'grammar':'vocabulary',start:num(x.start,10000),end:num(x.end,10000),surface:str(x.surface,1000),learningId:str(x.learningId,500),at:str(x.at,40)})).filter(x=>x.learningId&&x.surface);
+  s.history.senseAssignments=validEvents(h.senseAssignments).map(x=>({id:str(x.id,600),pid:str(x.pid,150),sid:str(x.sid,100),kind:normalizeKind(x.kind,'vocabulary'),start:num(x.start,10000),end:num(x.end,10000),surface:str(x.surface,1000),learningId:str(x.learningId,500),at:str(x.at,40)})).filter(x=>x.learningId&&x.surface);
+  s.history.formAudit=arr(h.formAudit).slice(0,5000).map(normalizeFormAudit).filter(Boolean);
   s.history.reviews=validEvents(h.reviews).map(normalizeReview).filter(x=>x.itemId&&['again','hard','good','easy'].includes(x.grade));
   s.history.learningRemovals=validEvents(h.learningRemovals,50000).filter(x=>x.record?.lemma).map(x=>({id:str(x.id,150),at:str(x.at,40),updatedAt:str(x.updatedAt,40)||str(x.at,40),restoredAt:str(x.restoredAt,40),suppress:x.suppress!==false,reason:str(x.reason,200),record:normalizeLearning(x.record),creditedIn:arr(x.creditedIn).map(v=>str(v,500)).filter(Boolean),keys:arr(x.keys).map(v=>str(v,2000)).filter(Boolean)}));
   for (const key of Object.keys(s.history)) s.history[key]=[...new Map(s.history[key].map(x=>[x.id,x])).values()];
@@ -718,7 +908,7 @@ function backupObject(s) {
 
 function normalizeChatTarget(raw) {
   if(!raw?.lemma)return null;
-  return {kind:raw.kind==='grammar'?'grammar':'vocabulary',learningId:str(raw.learningId||raw.id,500),lemma:str(raw.lemma,120),reading:str(raw.reading,120),pos:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),surface:str(raw.surface,300),furigana:str(raw.furigana,200),jlpt:/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'',explanation:str(raw.explanation,1500),example:str(raw.example||raw.examples?.[0]?.ja,1000),translation:str(raw.translation||raw.examples?.[0]?.zh,1500)};
+  return {kind:normalizeKind(raw.kind,'vocabulary'),learningId:str(raw.learningId||raw.id,500),lemma:str(raw.lemma,120),reading:str(raw.reading,120),pos:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),surface:str(raw.surface,300),furigana:str(raw.furigana,200),jlpt:/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'',explanation:str(raw.explanation,1500),example:str(raw.example||raw.examples?.[0]?.ja,1000),translation:str(raw.translation||raw.examples?.[0]?.zh,1500)};
 }
 function resolveChatTarget(s,raw){
   if(!raw)return null;
@@ -852,14 +1042,16 @@ function questionForEvidence(evidence,links) {
   return during.length===1?during[0]:null;
 }
 function saveManualLearning(s,raw,{id=null,material=null,annotation=null}={}) {
+  raw={...raw,kind:normalizeKind(raw.kind,'vocabulary')};
+  if(isFormKind(raw.kind)){raw.function=normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function;raw.lemma=normalizeForm(raw.kind,raw.form||raw.lemma);raw.pos=KIND_LABELS[raw.kind];raw.reading='';}
   const old=id?findLearning(s,id):null,canonical=itemKey(raw),collision=findLearning(s,raw);
   if(collision&&collision!==old&&(!old||canonical!==itemKey(old)))throw new Error('这个义项已有学习记录，请打开已有条目编辑，或填写不同的义项名称。');
   const refs=old?annotationReferences(s,old):[],manualStatus=!!old?.manualStatus||!old||raw.status!==old.status;
   const item=old||upsertLearning(s,raw,{material});if(!item)return null;
   const oldKey=itemKey(item),sameMeaning=item.kind===raw.kind&&item.lemma===raw.lemma&&senseLabel(item)===senseLabel(raw);
-  Object.assign(item,raw,{sense:raw.kind==='grammar'?'':senseLabel(raw),legacySense:false,notes:str(raw.notes,100000),status:Object.hasOwn(STATUS,raw.status)?raw.status:'learning',manualStatus,manualDefinition:true,updatedAt:now()});
+  Object.assign(item,raw,{sense:isFormKind(raw.kind)?'':senseLabel(raw),origin:'user-edited',legacySense:false,notes:str(raw.notes,100000),status:Object.hasOwn(STATUS,raw.status)?raw.status:'learning',manualStatus,manualDefinition:true,updatedAt:now()});
   item.jlpt=/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'';
-  for(const ref of refs){const a=ref.value;Object.assign(a,{learningKind:item.kind,...(ref.grammar?{kind:item.kind}:{}),lemma:item.lemma,reading:item.reading,pos:item.pos,sense:item.sense,meaning:item.meaning,jlpt:item.jlpt});if(ref.grammar)a.explanation=item.explanation;ref.material.updatedAt=now();}
+  for(const ref of refs){const a=ref.value;Object.assign(a,{learningKind:item.kind,...(ref.grammar?{kind:item.kind}:{}),lemma:item.lemma,reading:item.reading,pos:item.pos,sense:item.sense,meaning:item.meaning,jlpt:item.jlpt});if(ref.grammar){a.explanation=item.explanation;a.connection=item.connection||'';a.function=item.function||'';}ref.material.updatedAt=now();}
   if(annotation?.pid&&annotation.sid&&typeof annotation.furigana==='string'){
     const p=s.materials.find(x=>x.id===annotation.pid),a=p?.analysis?.sentences.find(x=>x.id===annotation.sid);
     for(const [index,t] of arr(a?.tokens).entries())if(t.surface===annotation.surface&&(annotation.tokenIndex==null||index===annotation.tokenIndex)){t.furigana=str(annotation.furigana,200);t.rubyParts=[];t.manualFurigana=true;}
@@ -879,7 +1071,7 @@ function demoMaterial() {
     ],[{form:'〜ている',surface:'降っています',meaning:'正在做……；动作持续',explanation:'「降る」的て形是「降って」，接「います」表示雨正在下。「朝から」补充这个状态从早上就开始了。',example:'雨が降っています。',translation:'正在下雨。',jlpt:'N5'}]],
     ['いつもは自転車で駅まで行きますが、今日はバスに乗りました。','平时骑自行车去车站，不过今天坐了公交车。',[
       ['いつも','いつも','','','副词','平时；总是','N5'],['は','は','','','助词','提示对比话题','N5'],['自転車','自転車','じてんしゃ','じてんしゃ','名词','自行车','N5'],['で','で','','','助词','用……（交通工具）','N5'],['駅','駅','えき','えき','名词','车站','N5'],['まで','まで','','','助词','到……为止','N5'],['行きます','行く','いく','いきます','动词','去','N5'],['が','が','','','助词','不过；但是','N5'],['、'],['今日','今日','きょう','きょう','名词','今天','N5'],['は','は','','','助词','提示话题','N5'],['バス','バス','','','名词','公交车','N5'],['に','に','','','助词','表示乘坐的对象','N5'],['乗りました','乗る','のる','のりました','动词','乘坐（过去式）','N5'],['。']
-    ],[{form:'名词＋で（手段）',surface:'自転車で',meaning:'用……；乘……',explanation:'这里的「で」表示交通方式。「自転車で行く」是骑自行车去。注意「バスに乗る」用「に」，因为「乗る」表示登上、乘坐交通工具。',example:'電車で会社に行きます。',translation:'乘电车去公司。',jlpt:'N5'},{form:'〜が（转折）',surface:'行きますが',meaning:'虽然……，但是……',explanation:'连接前后两种不同的情况：平时骑车，今天却坐公交。「は」也帮助形成了「いつも」与「今日」的对比。',jlpt:'N5'}]],
+    ],[{kind:'grammar',form:'〈NOUN〉で',function:'手段',connection:'NOUN',surface:'自転車で',meaning:'用……；乘……',explanation:'这里的「で」表示交通方式。「自転車で行く」是骑自行车去。注意「バスに乗る」用「に」，因为「乗る」表示登上、乘坐交通工具。',example:'電車で会社に行きます。',translation:'乘电车去公司。',jlpt:'N5'},{kind:'grammar',form:'〜が',function:'逆接',connection:'普通形',surface:'行きますが',meaning:'虽然……，但是……',explanation:'连接前后两种不同的情况：平时骑车，今天却坐公交。「は」也帮助形成了「いつも」与「今日」的对比。',jlpt:'N5'}]],
     ['バスを待っている間、近くの店で温かいお茶を買いました。','在等公交的时候，我在附近的店里买了热茶。',[
       ['バス','バス','','','名词','公交车','N5'],['を','を','','','助词','提示动作对象','N5'],['待って','待つ','まつ','まって','动词','等待','N5'],['いる','いる','','','助动词','表示动作持续','N5'],['間','間','あいだ','あいだ','名词','期间','N4'],['、'],['近く','近く','ちかく','ちかく','名词','附近','N5'],['の','の','','','助词','连接修饰关系','N5'],['店','店','みせ','みせ','名词','店铺','N5'],['で','で','','','助词','表示动作发生的地点','N5'],['温かい','温かい','あたたかい','あたたかい','形容词','温暖的；热的','N5'],['お茶','お茶','おちゃ','おちゃ','名词','茶','N5'],['を','を','','','助词','提示动作对象','N5'],['買いました','買う','かう','かいました','动词','买（过去式）','N5'],['。']
     ],[{form:'〜ている間',surface:'待っている間',meaning:'在持续做……的期间',explanation:'「待っている」修饰名词「間」，整个短语表示等待公交的那段时间。「店で」中的「で」则表示买茶这个动作发生的地点。',example:'友達を待っている間、本を読みました。',translation:'等朋友的时候读了书。',jlpt:'N4'}]],
@@ -907,7 +1099,7 @@ function reviewEncodingsHTML(item){return arr(item.encodings).map(e=>'<details c
 // Review HTML is built from an explicit material snapshot. No settings, keys,
 // unrelated learning records, network scripts, or editable app state are copied.
 function buildReviewHTML(s, p, date = now()) {
-  const items=materialItems(s,p),vocab=items.filter(x=>x.kind==='vocabulary'),grammar=items.filter(x=>x.kind==='grammar');
+  const items=materialItems(s,p),vocab=items.filter(x=>x.kind==='vocabulary'),grammar=items.filter(x=>isFormKind(x.kind));
   const refs=new Map(items.map((x,i)=>[x.id,'entry-'+i]));
   const tokenHTML=(t)=>{
     if(t.gap||!t.lemma||!hasLetters(t.surface)||t.pos==='标点') return esc(t.surface.replace(/^\n+|\n+$/g,''));
@@ -920,10 +1112,10 @@ function buildReviewHTML(s, p, date = now()) {
     const a=p.analysis?.sentences.find(x=>x.id===sent.id);
     if(!hasLetters(sent.text)) return '<div class="passage-line-break">'+esc(sent.text)+'</div>';
     return '<section class="sentence" id="sentence-'+i+'"><span class="number">'+String(++reviewNumber).padStart(2,'0')+'</span><p class="japanese" lang="ja">'+(a?a.tokens.map(tokenHTML).join(''):esc(sent.text.replace(/^\n+|\n+$/g,'')))+'</p><p class="translation">'+esc(a?.translation||'本句尚未生成译文。')+'</p>'+
-      (a?.grammar.length?'<div class="sentence-hints">'+a.grammar.map(g=>'<p><strong'+(needsReadingReview(findLearning(s,g))?' class="needs-review"':'')+'>'+esc(g.lemma)+'</strong> · '+esc(g.meaning)+'<br>'+esc(g.explanation)+'</p>').join('')+'</div>':'')+'</section>';
+      (a?.grammar.length?'<div class="sentence-hints">'+a.grammar.map(g=>'<p><strong'+(needsReadingReview(findLearning(s,g))?' class="needs-review"':'')+'>'+esc(g.lemma)+'</strong>（'+esc(KIND_LABELS[g.kind]||'语法')+'） · '+esc(g.meaning)+'<br>'+esc(g.explanation)+'</p>').join('')+'</div>':'')+'</section>';
   }).join('');
   const table=vocab.length?vocab.map(x=>'<article class="word-review-card" id="'+refs.get(x.id)+'"><div class="word-review-head"><h3 lang="ja">'+esc(x.lemma)+'</h3><span class="state">'+esc(STATUS[x.status]||'已遇见')+'</span></div><small>'+esc(x.reading)+' · '+esc(x.pos)+(x.jlpt?' · '+esc(x.jlpt):'')+(x.manualStatus?' · 用户确认':'')+'</small><p><strong>义项：'+esc(x.sense||x.meaning)+'</strong></p>'+(x.meaning&&x.meaning!==x.sense?'<p>'+esc(x.meaning)+'</p>':'')+(x.variants?.length?'<small>文中形式：'+esc(x.variants.join('、'))+'</small>':'')+(x.explanation?'<p>'+esc(x.explanation)+'</p>':'')+(x.examples?.length?x.examples.map(e=>'<blockquote lang="ja">'+esc(e.ja)+'<small>'+esc(e.zh)+'</small></blockquote>').join(''):'')+(x.notes?'<p class="note">我的笔记：'+esc(x.notes)+'</p>':'')+reviewEncodingsHTML(x)+'</article>').join(''):'<p class="muted">尚未生成词汇注释。</p>';
-  const grammarHTML=grammar.length?grammar.map(x=>'<article class="grammar-card" id="'+refs.get(x.id)+'"><div class="grammar-head"><h3 lang="ja">'+esc(x.lemma)+'</h3><span class="state">'+esc(STATUS[x.status]||'已遇见')+'</span></div><p><strong>'+esc(x.meaning)+'</strong></p><p>'+esc(x.explanation||'')+'</p>'+(x.example?'<blockquote lang="ja">'+esc(x.example)+(x.translation?'<small>'+esc(x.translation)+'</small>':'')+'</blockquote>':'')+(x.examples?.length?x.examples.filter(e=>e.ja!==x.example).map(e=>'<blockquote lang="ja">'+esc(e.ja)+'<small>'+esc(e.zh)+'</small></blockquote>').join(''):'')+(x.notes?'<p class="note">我的笔记：'+esc(x.notes)+'</p>':'')+reviewEncodingsHTML(x)+'</article>').join(''):'<p class="muted">尚未生成语法注释。</p>';
+  const grammarHTML=grammar.length?grammar.map(x=>'<article class="grammar-card" id="'+refs.get(x.id)+'"><div class="grammar-head"><h3 lang="ja">'+esc(x.lemma)+'</h3><span class="state">'+esc(KIND_LABELS[x.kind]||'语法')+' · '+esc(STATUS[x.status]||'已遇见')+'</span></div><p><strong>'+esc(x.meaning)+'</strong></p><p>'+esc(x.explanation||'')+'</p>'+(x.example?'<blockquote lang="ja">'+esc(x.example)+(x.translation?'<small>'+esc(x.translation)+'</small>':'')+'</blockquote>':'')+(x.examples?.length?x.examples.filter(e=>e.ja!==x.example).map(e=>'<blockquote lang="ja">'+esc(e.ja)+'<small>'+esc(e.zh)+'</small></blockquote>').join(''):'')+(x.notes?'<p class="note">我的笔记：'+esc(x.notes)+'</p>':'')+reviewEncodingsHTML(x)+'</article>').join(''):'<p class="muted">尚未生成语法/搭配/句型/表达注释。</p>';
   const chatHTML=p.chats.length?p.chats.map((c,i)=>'<article class="chat-thread"><h3>对话 '+(i+1)+' · '+esc(c.title||'阅读提问')+'</h3>'+(c.selection?'<blockquote lang="ja">'+esc(c.selection)+'</blockquote>':'')+c.messages.map(m=>'<div class="chat-message '+m.role+'"><div class="role">'+(m.role==='user'?'我的提问':'AI 讲解')+' · '+esc(m.at.slice(0,16).replace('T',' '))+'</div><div class="message-content '+(m.role==='assistant'?'structured-answer':'')+'">'+(m.role==='assistant'?renderAnswerBlocks(m.blocks?.length?m.blocks:legacyAnswerBlocks(m.content)):esc(m.content))+'</div>'+(m.error?'<p class="muted">此轮未完成回答。</p>':'')+'</div>').join('')+'</article>').join(''):'<p class="muted">这篇文章没有 AI 对话记录。</p>';
   const fontCSS='-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
   return '<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><title>'+esc(p.title)+' · 日语阅读复习册</title><style>'+`
@@ -1021,7 +1213,7 @@ async function synthesizeOnlineSpeech(text,{signal,fetcher=globalThis.fetch,wait
 }
 function normalizedReading(value){return [...str(value,120).normalize('NFKC').trim()].map(ch=>{const code=ch.codePointAt(0);return code>=0x30a1&&code<=0x30f6?String.fromCodePoint(code-0x60):ch;}).join('');}
 function dictionaryWordKey(item){
-  if(item.kind==='grammar')return 'grammar:'+item.id;
+  if(isFormKind(item.kind))return item.kind+':'+item.id;
   const lemma=str(item.lemma,120).normalize('NFKC').trim(),reading=normalizedReading(item.reading)||(/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(lemma)?normalizedReading(lemma):'');
   return 'word:'+lemma+'|'+reading;
 }
@@ -1030,7 +1222,7 @@ function groupLearningRecords(items,allItems=items){
   for(const item of allItems)if(item.kind==='vocabulary'&&item.wordGroupId){const key=dictionaryWordKey(item),old=parents.get(key);if(!old||(old.updatedAt||'')<(item.updatedAt||''))parents.set(key,item);}
   const groups=new Map();
   for(const item of items){
-    const parent=parents.get(dictionaryWordKey(item)),key=item.kind==='grammar'?'grammar:'+item.id:(parent?.wordGroupId||dictionaryWordKey(item));
+    const parent=parents.get(dictionaryWordKey(item)),key=isFormKind(item.kind)?item.kind+':'+item.id:(parent?.wordGroupId||dictionaryWordKey(item));
     let group=groups.get(key);
     if(!group){group={key,kind:item.kind,lemma:parent?.wordGroupLemma||item.lemma,reading:parent?.wordGroupReading||item.reading,items:[],updatedAt:item.updatedAt||'',explicit:!!parent};groups.set(key,group);}
     group.items.push(item);if((item.updatedAt||'')>group.updatedAt)group.updatedAt=item.updatedAt;
@@ -1118,8 +1310,8 @@ function inflectedForms(item){
   };
   if(posName(item.pos)==='动词'||posName(item.pos)==='助动词')verb(lemma);
   if(posName(item.pos)==='形容词'&&lemma.endsWith('い')){const stem=lemma==='いい'?'よ':lemma.slice(0,-1);add(stem,['かった','くない','くなかった','くて','ければ','く']);}
-  if(item.kind==='grammar'){
-    const clean=lemma.replace(/[（(][^）)]*[）)]/g,'').replace(/〜|～|…|\.\.\.|[NVＡＶＮ]|(?:名词|动词|形容词|普通形|辞書形|辞书形|ます形)|[＋+\s]/g,'');
+  if(isFormKind(item.kind)){
+    const clean=lemma.replace(/〈[^〉]*〉/g,'').replace(/[（(][^）)]*[）)]/g,'').replace(/〜|～|…|\.\.\.|[NVＡＶＮ]|(?:名词|动词|形容词|普通形|辞書形|辞书形|ます形)|[＋+\s]/g,'');
     if(clean.length>=2)forms.add(clean);
     if(clean.startsWith('て'))forms.add('で'+clean.slice(1));
   }
@@ -1146,8 +1338,8 @@ function learningMatchIndex(s){
   const signature=s.learning.map(x=>[x.id,x.kind,x.lemma,x.reading,x.pos,...arr(x.variants)].join('\u0001')).join('\u0002'),cached=learningIndexCache.get(s);if(cached?.signature===signature)return cached;
   const exact=new Map(),prefix=new Map(),grammar=new Map(),byId=new Map(s.learning.map(x=>[x.id,x])),add=(map,key,id)=>{if(!key)return;if(!map.has(key))map.set(key,new Set());map.get(key).add(id);};
   for(const item of s.learning){
-    if(item.kind==='grammar')grammar.set(item.id,grammarPatterns(item));
-    const reading=normalizedReading(item.reading),forms=item.kind==='grammar'?inflectedForms(item):[item.lemma,...arr(item.variants),...(reading.length>=2?[reading]:[])];for(const form of forms)add(exact,form.normalize('NFKC'),item.id);
+    if(item.kind==='grammar'||item.kind==='pattern')grammar.set(item.id,grammarPatterns(item));
+    const reading=normalizedReading(item.reading),forms=isFormKind(item.kind)?[...inflectedForms(item),...arr(item.variants)]:[item.lemma,...arr(item.variants),...(reading.length>=2?[reading]:[])];for(const form of forms)add(exact,form.normalize('NFKC'),item.id);
     if(['动词','助动词','形容词'].includes(posName(item.pos))){const first=[...item.lemma.normalize('NFKC')][0];add(prefix,first,item.id);if(item.lemma==='する')for(const ch of ['し','さ','で'])add(prefix,ch,item.id);if(item.lemma==='くる')for(const ch of ['き','こ'])add(prefix,ch,item.id);if(item.lemma==='いい')add(prefix,'よ',item.id);}
   }
   const index={signature,exact,prefix,grammar,byId};learningIndexCache.set(s,index);return index;
@@ -1165,10 +1357,10 @@ function learningMatchCandidates(s,text,{material=null,sentenceIds=null}={}){
   for(const a of arr(material?.analysis?.sentences)){
     const original=material.sentences.find(x=>x.id===a.id);if(sentenceIds?!sentenceIds.includes(a.id):!original?.text.trim()||!text.includes(original.text.trim()))continue;
     for(const raw of itemsForSentence(material,a.id)){
-      const item=findLearning(s,raw),key=raw.kind==='grammar'?'g:'+raw.lemma:dictionaryWordKey(raw);if(!observed.has(key))observed.set(key,new Set());if(item){observed.get(key).add(item.id);bound.add(item.id);matched.set(item.id,'bound');}
+      const item=findLearning(s,raw),key=isFormKind(raw.kind)?raw.kind+':'+raw.lemma:dictionaryWordKey(raw);if(!observed.has(key))observed.set(key,new Set());if(item){observed.get(key).add(item.id);bound.add(item.id);matched.set(item.id,'bound');}
     }
   }
-  for(const [id]of matched){const item=index.byId.get(id);if(!item||item.contextEnabled===false){matched.delete(id);continue;}const key=item.kind==='grammar'?'g:'+item.lemma:dictionaryWordKey(item),specific=observed.get(key);if(specific?.size&&!specific.has(id)&&!bound.has(id))matched.delete(id);}
+  for(const [id]of matched){const item=index.byId.get(id);if(!item||item.contextEnabled===false){matched.delete(id);continue;}const key=isFormKind(item.kind)?item.kind+':'+item.lemma:dictionaryWordKey(item),specific=observed.get(key);if(specific?.size&&!specific.has(id)&&!bound.has(id))matched.delete(id);}
   return matched;
 }
 function chatLearningScope(p,thread,question){
@@ -1177,8 +1369,8 @@ function chatLearningScope(p,thread,question){
   const meaningful=p.sentences.filter(x=>hasLetters(x.text)),i=meaningful.findIndex(x=>x.id===context.sentence_id),chosen=i>=0?meaningful.slice(Math.max(0,i-1),i+2):[];
   return {text:chosen.length?chosen.map(x=>x.text).join('\n'):context.selected_sentence,sentenceIds:chosen.map(x=>x.id),learningText:context.selected_sentence,learningSentenceIds:context.sentence_id?[context.sentence_id]:[],full:false,context};
 }
-async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true}={}){
-  let pending=[...sentenceIds],feedback=[];const accepted=[],errors=new Map();
+async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true,graphCandidates=null}={}){
+  let pending=[...sentenceIds],feedback=[];const accepted=[],errors=new Map(),auditCandidates=new Map();
   for(let attempt=1;attempt<=3&&pending.length;attempt++){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
     const sentences=pending.map(id=>p.sentences.find(x=>x.id===id)).filter(Boolean),text=sentences.map(x=>x.text).join(''),context=buildLearningContext(s,text,{config,material:p,sentenceIds:pending}),input=sentences.map(x=>({id:x.id,text:x.text,units:sourceUnits(x.text).map(u=>[u.id,u.text])}));
@@ -1190,10 +1382,11 @@ async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,s
     for(const id of pending){try{
       if(failure)throw failure;
       if(response.sentences.filter(x=>x?.id===id).length!==1)throw new Error('每个待分析句子必须返回且只能返回一次原样 id。');
-      applyAnalysis(s,p,pending.length===sentenceIds.length?response:{...response,summary:''},[id],{refs:context.refs,requireComplete:true,requireRuby,requireGrammar});accepted.push(id);errors.delete(id);
-    }catch(error){errors.set(id,error.message);next.push(id);feedback.push({id,problem:str(error.message,300)});}}
+      applyAnalysis(s,p,pending.length===sentenceIds.length?response:{...response,summary:''},[id],{refs:context.refs,requireComplete:true,requireRuby,requireGrammar,graphCandidates});accepted.push(id);errors.delete(id);
+    }catch(error){errors.set(id,error.message);if(error.formAudit)auditCandidates.set(id,error.formAudit);next.push(id);feedback.push({id,problem:str(error.message,300)});}}
     pending=next;await save();if(pending.length&&attempt<3)await wait(Math.max(500*attempt,retrySeconds(failure?.retryAfter)*1000),signal);
   }
+  for(const id of pending)for(const candidate of auditCandidates.get(id)||[])addFormAudit(s,candidate,candidate.issues,'analysis:'+p.id+'/'+id);
   return {accepted,failed:pending,errors:[...errors].map(([id,message])=>({id,message}))};
 }
 function contextChoice(a,b){const x=(a.contextUpdatedAt||'')>=(b.contextUpdatedAt||'')?a:b;return {contextEnabled:x.contextEnabled!==false,contextUpdatedAt:x.contextUpdatedAt||''};}
@@ -1231,7 +1424,7 @@ function combineLearningVersions(a,b){
     examples:unionObjects(other.examples,latest.examples,x=>x.ja+'|'+x.zh),sources:unionObjects(other.sources,latest.sources,x=>x.id),evidence:unionObjects(other.evidence,latest.evidence,x=>x.at+'|'+x.type+'|'+x.text),encodings:unionObjects(other.encodings,latest.encodings,x=>x.id)};
   return combined;
 }
-function sameWordFamily(a,b){return a.kind===b.kind&&(a.kind==='grammar'?a.lemma===b.lemma:a.lemma.normalize('NFKC')===b.lemma.normalize('NFKC')||dictionaryWordKey(a)===dictionaryWordKey(b)||!!(a.wordGroupId&&a.wordGroupId===b.wordGroupId)||!!(a.reading&&b.reading&&normalizedReading(a.reading)===normalizedReading(b.reading)));}
+function sameWordFamily(a,b){return a.kind===b.kind&&(isFormKind(a.kind)?a.lemma===b.lemma:a.lemma.normalize('NFKC')===b.lemma.normalize('NFKC')||dictionaryWordKey(a)===dictionaryWordKey(b)||!!(a.wordGroupId&&a.wordGroupId===b.wordGroupId)||!!(a.reading&&b.reading&&normalizedReading(a.reading)===normalizedReading(b.reading)));}
 function archiveLearning(s,item){
   const record=normalizeLearning(item),json=JSON.stringify(record);let hash=2166136261;for(let i=0;i<json.length;i++)hash=Math.imul(hash^json.charCodeAt(i),16777619);
   const id=item.id+'|'+(hash>>>0).toString(36);s.learningArchive=arr(s.learningArchive);if(!s.learningArchive.some(x=>x.id===id))s.learningArchive.push({id,at:now(),record});
@@ -1265,7 +1458,7 @@ function reconcileSenseMerges(s){
 }
 function senseMergePreview(s,keepId,sourceIds,options={}){const clone=sanitizeState(backupObject(s));const record=mergeSenseRecords(clone,keepId,sourceIds,options);return {record,sourceCount:sourceIds.length,archives:clone.learningArchive.length};}
 function duplicateSenseCandidates(s,{focusId=null,limit=60,includeDisabled=false}={}){
-  const eligible=s.learning.filter(x=>includeDisabled||x.contextEnabled!==false),focus=focusId?findLearning(s,focusId):null,buckets=new Map(),keys=x=>[x.kind==='grammar'?'g:'+x.lemma:'l:'+x.lemma.normalize('NFKC'),...(x.kind==='vocabulary'&&x.reading?['r:'+normalizedReading(x.reading)]:[]),...(x.wordGroupId?['p:'+x.wordGroupId]:[])];
+  const eligible=s.learning.filter(x=>includeDisabled||x.contextEnabled!==false),focus=focusId?findLearning(s,focusId):null,buckets=new Map(),keys=x=>[isFormKind(x.kind)?x.kind+':'+x.lemma:'l:'+x.lemma.normalize('NFKC'),...(x.kind==='vocabulary'&&x.reading?['r:'+normalizedReading(x.reading)]:[]),...(x.wordGroupId?['p:'+x.wordGroupId]:[])];
   for(const item of eligible)for(const key of keys(item))buckets.set(key,(buckets.get(key)||0)+1);
   const chosen=eligible.filter(x=>focus?sameWordFamily(x,focus):keys(x).some(key=>buckets.get(key)>1)).slice(0,limit),refs={};
   const rows=chosen.map((x,i)=>{const ref='S'+(i+1);refs[ref]=x.id;return {ref,lemma:x.lemma,reading:x.reading,pos:x.pos,sense:x.sense||x.meaning,meaning:str(x.meaning,350),example:str(x.examples[0]?.ja,220)};});return {rows,refs};
@@ -1278,11 +1471,11 @@ function normalizeSenseMergeSuggestions(data,refs,s,{includeDisabled=false}={}){
     [keep,...sources].forEach(x=>used.add(x.id));result.push({keepId:keep.id,sourceIds:sources.map(x=>x.id),reason:str(raw.reason,800),confidence:num(raw.confidence,1)});
   }return result;
 }
-function bindAnnotation(annotation,item){for(const key of ['lemma','reading','pos','sense','meaning','jlpt'])annotation[key]=item[key]||'';if(item.kind==='grammar')annotation.explanation=item.explanation;annotation.learningKind=item.kind;if(annotation.kind)annotation.kind=item.kind;annotation.learningId=item.id;annotation.manualSense=true;}
+function bindAnnotation(annotation,item){for(const key of ['lemma','reading','pos','sense','meaning','jlpt'])annotation[key]=item[key]||'';if(isFormKind(item.kind)){annotation.explanation=item.explanation;annotation.connection=item.connection||'';}annotation.learningKind=item.kind;if(annotation.kind)annotation.kind=item.kind;annotation.learningId=item.id;annotation.manualSense=true;}
 function restoreSenseAssignments(s,p,a){
   const assignments=arr(s.history.senseAssignments).filter(x=>x.pid===p.id&&x.sid===a.id).sort((x,y)=>x.at.localeCompare(y.at));
   for(const assignment of assignments){const item=findLearning(s,assignment.learningId);if(!item)continue;
-    if(assignment.kind==='grammar'){const g=a.grammar.find(x=>x.surface===assignment.surface);if(g)bindAnnotation(g,item);continue;}
+    if(isFormKind(assignment.kind)){const g=a.grammar.find(x=>x.surface===assignment.surface);if(g)bindAnnotation(g,item);continue;}
     const text=p.sentences.find(x=>x.id===a.id)?.text||'';if(text.slice(assignment.start,assignment.end)!==assignment.surface)continue;
     let offset=0;const tokens=[],original=arr(a.tokens);let inserted=false;
     for(const token of original){const start=offset,end=offset+token.surface.length;offset=end;
@@ -1295,7 +1488,7 @@ function restoreSenseAssignments(s,p,a){
 }
 function assignAnnotationSense(s,{pid,sid,tokenIndex=null,grammarIndex=null},learningId){
   const p=s.materials.find(x=>x.id===pid),a=p?.analysis?.sentences.find(x=>x.id===sid),item=findLearning(s,learningId);if(!p||!a||!item)throw new Error('这一处注释或目标义项不存在。');
-  const grammar=grammarIndex!==null,annotation=grammar?a.grammar[grammarIndex]:a.tokens[tokenIndex];if(!annotation||annotation.gap||item.kind!==(grammar?'grammar':'vocabulary'))throw new Error('请选择相同类型的义项。');
+  const grammar=grammarIndex!==null,annotation=grammar?a.grammar[grammarIndex]:a.tokens[tokenIndex];if(!annotation||annotation.gap||(grammar?!isFormKind(item.kind):item.kind!=='vocabulary'))throw new Error('请选择相同类型的义项。');
   const old=findLearning(s,grammar?annotation:tokenItem(annotation)),start=grammar?0:a.tokens.slice(0,tokenIndex).reduce((n,t)=>n+t.surface.length,0),end=start+annotation.surface.length,at=now();
   const id=[pid,sid,grammar?'g':'v',start,end,annotation.surface].join('|'),event={id,pid,sid,kind:item.kind,start,end,surface:annotation.surface,learningId:item.id,at};
   s.history.senseAssignments=arr(s.history.senseAssignments).filter(x=>x.id!==id);s.history.senseAssignments.push(event);bindAnnotation(annotation,item);
@@ -1376,7 +1569,7 @@ const OUTPUT_VERDICTS={correct:'完成得很好',partly_correct:'基本表达出
 const outputStatCache=new WeakMap();
 function normalizeOutputPrefs(raw={}){return {difficulty:[0,1,2,3].includes(Number(raw.difficulty))?Number(raw.difficulty):0,type:Object.hasOwn(OUTPUT_TYPES,raw.type)?raw.type:'translate',poolSize:Math.max(6,Math.min(20,Math.round(num(raw.poolSize,20)||12))),autoAdapt:raw.autoAdapt!==false};}
 function outputStore(s){if(!s.output)s.output={epoch:'initial',resetAt:'',tasks:[],attempts:[]};if(!s.output.epoch)s.output.epoch='initial';return s.output;}
-function outputTarget(raw){return {ref:str(raw?.ref,20),recordId:str(raw?.recordId,500),key:str(raw?.key,1000),kind:raw?.kind==='grammar'?'grammar':'vocabulary',lemma:str(raw?.lemma,120),reading:str(raw?.reading,120),sense:str(raw?.sense,160),meaning:str(raw?.meaning,500),jlpt:/^N[1-5]$/.test(raw?.jlpt)?raw.jlpt:''};}
+function outputTarget(raw){return {ref:str(raw?.ref,20),recordId:str(raw?.recordId,500),key:str(raw?.key,1000),kind:normalizeKind(raw?.kind,'vocabulary'),lemma:str(raw?.lemma,120),reading:str(raw?.reading,120),sense:str(raw?.sense,160),meaning:str(raw?.meaning,500),jlpt:/^N[1-5]$/.test(raw?.jlpt)?raw.jlpt:''};}
 function normalizeSavedOutputReview(raw){
  if(!raw||!Object.hasOwn(OUTPUT_VERDICTS,raw.verdict))return null;
  return {verdict:raw.verdict,confidence:num(raw.confidence,1),feedback:str(raw.feedback,1200),meaning_check:str(raw.meaning_check,800),revised_answer:str(raw.revised_answer,1500),next_step:str(raw.next_step,600),
@@ -1435,7 +1628,7 @@ function outputCandidates(s,{focusIds=[],prefs=s.settings.outputPrefs}={}){
  const eligible=s.learning.filter(x=>x.contextEnabled!==false&&!isLearningSuppressed(s,x)&&x.meaning.trim()&&hasLetters(x.lemma)&&!isNumberExpression(x.lemma)&&(!focus.size||focus.has(x.id))&&(focus.size||(!audit.issues.get(x.id)?.length&&!['N1','N2','N3'].includes(x.jlpt)))).filter(x=>{const k=itemKey(x);if(dedup.has(k))return false;dedup.add(k);return true;});
  const score=item=>{const stats=outputStats(s,item.id),recent=stats.recent.at(-1);return (recent&&!recent.correct?70:0)+(stats.tasks&&!stats.independentCorrect?50:0)+(!stats.tasks?30:0)+(item.status==='learning'?20:0)+(!stats.lastAt?15:Math.min(30,Math.max(0,(Date.now()-Date.parse(stats.lastAt))/86400000)))-stats.independentCorrect*4;};
  const ranked=eligible.map(x=>({x,score:score(x)})).sort((a,b)=>b.score-a.score||a.x.seenCount-b.x.seenCount||a.x.id.localeCompare(b.x.id)).map(x=>x.x),chosen=[];
- for(const item of ranked){if(chosen.length>=cfg.poolSize)break;if(item.kind==='grammar'&&chosen.filter(x=>x.kind==='grammar').length>=4&&!focus.size)continue;chosen.push(item);}
+ for(const item of ranked){if(chosen.length>=cfg.poolSize)break;if(isFormKind(item.kind)&&chosen.filter(x=>isFormKind(x.kind)).length>=4&&!focus.size)continue;chosen.push(item);}
  // Reserve at most one slot for a trusted partner of a high-priority
  // target, after all normal difficulty, suppression and audit checks.
  if(!focus.size&&chosen.length>=3){
@@ -1445,7 +1638,7 @@ function outputCandidates(s,{focusIds=[],prefs=s.settings.outputPrefs}={}){
      if(top.has(a.id))partners.add(b.id);
      if(top.has(b.id))partners.add(a.id);
    }
-   const partner=ranked.find(x=>partners.has(x.id)&&!top.has(x.id)&&x.kind!=='grammar');
+   const partner=ranked.find(x=>partners.has(x.id)&&!top.has(x.id)&&x.kind==='vocabulary');
    if(partner&&!chosen.includes(partner))chosen[chosen.length-1]=partner;
  }
  const refs={},rows=chosen.map((item,i)=>{const ref='O'+(i+1),stats=outputStats(s,item.id);refs[ref]=item.id;return {ref,kind:item.kind,term:item.lemma,reading:item.reading,sense:item.sense||item.meaning,meaning:str(item.meaning,240),pos:item.pos,jlpt:item.jlpt,state:item.status,output:{first_tasks:stats.tasks,independent:[stats.independentCorrect,stats.independent],assisted:[stats.assistedCorrect,stats.assisted],last_at:stats.lastAt,recent_error:!!stats.recent.at(-1)&&!stats.recent.at(-1).correct}};});
@@ -1500,7 +1693,7 @@ function disputeOutputReview(s,attemptId,reason='我想再确认这次判断'){c
 function outputReviewPayload(s,attempt){const task=outputStore(s).tasks.find(x=>x.id===attempt.taskId);return {task:{title:task?.title,instruction:task?.instruction,source_ja:task?.source_ja,requirements:task?.requirements,difficulty:task?.difficulty,type:task?.type},answer:attempt.answer,assistance:{max_hint_level:attempt.hintLevel,external_help:attempt.externalHelp,revision:attempt.revision,prior_feedback_seen:attempt.feedbackSeen},targets:attempt.targets.map(x=>({ref:x.ref,kind:x.kind,term:x.lemma,reading:x.reading,sense:x.sense||x.meaning,meaning:x.meaning})),...(attempt.disputed?{recheck_reason:attempt.disputeReason,previous_review:attempt.review}:{})};}
 function readingOutputContext(s,refs,maxItems=6){const rows=[];for(const [ref,id]of Object.entries(refs)){const item=findLearning(s,id);if(!item||item.contextEnabled===false)continue;const stats=outputStats(s,item.id);if(!stats.tasks&&!stats.unreviewed)continue;rows.push({ref,stats});}return rows.sort((a,b)=>Number(!!b.stats.lastErrorAt)-Number(!!a.stats.lastErrorAt)||b.stats.lastAt.localeCompare(a.stats.lastAt)).slice(0,maxItems).map(({ref,stats})=>[ref,'独立 '+stats.independentCorrect+'/'+stats.independent+'；借助提示 '+stats.assistedCorrect+'/'+stats.assisted+'；最近'+(stats.recent.at(-1)?.correct?'能表达':'有困难')+'；'+stats.lastAt.slice(0,10)]);}
 function createStarterOutput(s){
- const values=[{kind:'vocabulary',lemma:'私',reading:'わたし',pos:'代词',sense:'我',meaning:'我',jlpt:'N5'},{kind:'vocabulary',lemma:'学生',reading:'がくせい',pos:'名词',sense:'学生',meaning:'学生',jlpt:'N5'},{kind:'grammar',lemma:'〜は〜です',pos:'语法',meaning:'A是B；礼貌地介绍身份',jlpt:'N5'}],refs={},rows=[];
+ const values=[{kind:'vocabulary',lemma:'私',reading:'わたし',pos:'代词',sense:'我',meaning:'我',jlpt:'N5'},{kind:'vocabulary',lemma:'学生',reading:'がくせい',pos:'名词',sense:'学生',meaning:'学生',jlpt:'N5'},{kind:'pattern',lemma:'〈NOUN1〉は〈NOUN2〉です',pos:'句型',meaning:'A是B；礼貌地介绍身份',jlpt:'N5'}],refs={},rows=[];
  for(const [i,raw]of values.entries()){const item=upsertLearning(s,raw);if(!item)throw new Error('入门词组中有已移入回收站的条目，可先恢复它或添加自己的材料。');refs['O'+(i+1)]=item.id;rows.push(raw);}
  const task=makeOutputTask(s,{title:'介绍自己的身份',instruction:'用一句礼貌的日语说：“我是学生。”可以全部用假名写。',requirements:['先按题目给出的身份写一句就好。'],target_refs:['O2','O3'],hints:['“学生”的读音是 がくせい。','介绍身份可以用「AはBです」。は作为助词读 wa。','わたしは ____ です。请自己填入身份。']},{refs,rows,type:'translate',difficulty:1});task.starter=true;return task;
 }
@@ -1548,7 +1741,7 @@ function decisionDepthRequest(payload,question){
 }
 function parseDecisionDepth(data,minConfidence=.85){const row=data?.answers?.depth;if(row?.type!=='choice'||!['brief','standard','detailed'].includes(row.choice)||!Number.isFinite(row.confidence)||row.confidence<minConfidence||row.confidence>1)return null;return {depth:row.choice,confidence:row.confidence};}
 const Core={APP_ID,VERSION,PROMPTS,STATUS,freshState,makeMaterial,splitSentences,alignTokens,itemKey,findLearning,upsertLearning,creditSentence,markComplete,applyAnalysis,deleteMaterials,applyLearningUpdates,materialItems,stats,sanitizeState,mergeBackup,backupObject,buildReviewHTML,demoMaterial,estimateWords,countSentence,hasLetters,esc,dictionaryLinks,pickJapaneseVoice,speechChunks,chatHistory,cleanPassageHTML,tokenItem};
-Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues});
+Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues,FORM_KINDS,KIND_LABELS,FORM_UPOS,isFormKind,normalizeKind,normalizeForm,convertFormSlots,normalizeConnection,inferFormKind,validateFormKind,FORM_FUNCTIONS,normalizeFunction,splitFormFunction,addFormAudit,confirmFormAudit,rejectFormAudit,normalizeFormAudit});
 Object.assign(Core,{needsReadingReview,orderChatReplies,entryChatQuestions,questionForEvidence});
 Object.assign(Core,{setOutputAttemptStatus,assertDifferentOutputTask,continueReadingMaterial,OUTPUT_DEFAULTS,OUTPUT_TYPES,OUTPUT_VERDICTS,normalizeOutputPrefs,normalizeOutputData,mergeOutputData,outputStore,outputAttempts,outputStats,outputAbility,effectiveOutputDifficulty,outputCandidates,makeOutputTask,revealOutputHint,createOutputAttempt,parseOutputReview,applyOutputReview,disputeOutputReview,outputReviewPayload,readingOutputContext,createStarterOutput});
 Object.assign(Core,{displayRubyParts,annotationRubyIssues,grammarSourceSurface,isLearningSuppressed,learningRemoval,removeLearningRecords,restoreLearningRecord,repairLearningIdentities,auditLearningRecords,resetLearningData});

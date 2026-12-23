@@ -5,6 +5,7 @@ function readSettingsForm(){
   sessionKey=String(f.get('apiKey')||'').trim();
   Object.assign(state.settings,{apiBase:base,model,rememberKey:f.has('rememberKey'),autoLearn:f.has('autoLearn')});
   rememberProvider('deepseek',sessionKey,f.has('rememberKey'));
+  if(f.has('tursoToken'))rememberGraphToken(String(f.get('tursoToken')||''));
   state.settings.context=normalizeContextConfig(Object.fromEntries(Object.keys(CONTEXT_DEFAULTS).map(k=>[k,f.get('context_'+k)??state.settings.context[k]])));
   for(const key of Object.keys(PROMPTS))state.settings.prompts[key]=String(f.get('prompt_'+key)||'').trim()||PROMPTS[key];
   persist();return true;
@@ -15,6 +16,7 @@ async function handleAction(action,el){
   if(await handleDecisionAction(action,el))return;
   if(await handleV15Action(action,el))return;
   switch(action){
+    case 'test-graph':await testGraphConnection();break;
     case 'new-material':newMaterialDialog();break;
     case 'reader-config':{ui.readerConfigOpen=!ui.readerConfigOpen;const panel=$('#reader-menu-config');if(panel)panel.hidden=!ui.readerConfigOpen;el.setAttribute('aria-expanded',String(ui.readerConfigOpen));break;}
     case 'show-reader-menu':setReaderMenuVisible(true);$('#reader-menu [data-action="reader-config"]')?.focus();break;
@@ -39,7 +41,7 @@ async function handleAction(action,el){
     case 'speak-material':{const p=getMaterial();if(p)await speakJapanese(p.text);break;}
     case 'speak-sentence':{const p=getMaterial(),sentence=p?.sentences.find(x=>x.id===el.dataset.sid);if(sentence)await speakJapanese(sentence.text);break;}
     case 'speak-selection':if(ui.selection)await speakJapanese(ui.selection.text);break;
-    case 'speak-entry':{const entry=ui.entry,item=currentEntryRecord(false);if(!entry)break;const raw=entry.raw;const text=raw.kind==='grammar'?(getMaterial(entry.pid)?.sentences.find(x=>x.id===entry.sid)?.text||raw.example||item?.examples[0]?.ja||raw.surface):(item?.reading||raw.reading||item?.lemma||raw.lemma);if(text)await speakJapanese(text);else toast('这条语法还没有可朗读的例句。');break;}
+    case 'speak-entry':{const entry=ui.entry,item=currentEntryRecord(false);if(!entry)break;const raw=entry.raw;const text=isFormKind(raw.kind)?(getMaterial(entry.pid)?.sentences.find(x=>x.id===entry.sid)?.text||raw.example||item?.examples[0]?.ja||raw.surface):(item?.reading||raw.reading||item?.lemma||raw.lemma);if(text)await speakJapanese(text);else toast('这条还没有可朗读的例句。');break;}
     case 'stop-speech':stopSpeech();break;
     case 'test-speech':await speakJapanese('こんにちは。今日も少しずつ日本語を読みましょう。');break;
     case 'use-online-speech':{const text=onlineSpeechOffer;state.settings.speechProvider='online';persist();refreshSpeechSettings();await speakOnlineJapanese(text);break;}
@@ -80,6 +82,8 @@ async function handleAction(action,el){
     case 'analyze':await analyzeMaterial(el.dataset.id);break;
     case 'cancel-job':job?.controller.abort();break;
     case 'learning-kind':ui.learningKind=el.dataset.value;ui.learningPage=1;render(true);break;
+    case 'audit-confirm':{try{const item=confirmFormAudit(state,el.dataset.id);persist();render(true);toast('已确认建档：'+item.lemma+'（'+KIND_LABELS[item.kind]+'）');}catch(error){toast(error.message,true);}break;}
+    case 'audit-reject':{try{rejectFormAudit(state,el.dataset.id);persist();render(true);toast('已驳回这条候选，未建档。');}catch(error){toast(error.message,true);}break;}
     case 'show-key':{const input=$('#api-key');input.type=input.type==='password'?'text':'password';break;}
     case 'backup':exportBackup();break;
     case 'export-app':exportApp();break;
@@ -126,9 +130,9 @@ document.addEventListener('submit',async event=>{
     }else if(form.id==='output-answer-form'){
       await submitOutputAnswer(form.dataset.taskId);
     }else if(form.id==='entry-form'){
-      const raw={kind:String(f.get('kind')),lemma:String(f.get('lemma')||'').trim(),reading:String(f.get('reading')||'').trim(),pos:posName(String(f.get('pos')||'')),sense:String(f.get('sense')||'').trim(),meaning:String(f.get('meaning')||''),explanation:String(f.get('explanation')||''),notes:String(f.get('notes')||''),status:String(f.get('status')||'learning'),jlpt:String(f.get('jlpt')||'')};
-      if(!raw.lemma||!hasLetters(raw.lemma)){toast('请填写词语或语法形式。',true);return;}if(raw.kind==='grammar'){raw.pos='语法';raw.reading='';}
-      if(raw.kind!=='grammar'&&!raw.sense){toast('请为这个意思填写简短的义项名称。',true);return;}
+      const raw={kind:String(f.get('kind')),lemma:String(f.get('lemma')||'').trim(),reading:String(f.get('reading')||'').trim(),pos:posName(String(f.get('pos')||'')),sense:String(f.get('sense')||'').trim(),meaning:String(f.get('meaning')||''),explanation:String(f.get('explanation')||''),notes:String(f.get('notes')||''),status:String(f.get('status')||'learning'),jlpt:String(f.get('jlpt')||''),function:String(f.get('function')||'')};
+      if(!raw.lemma||!hasLetters(raw.lemma)){toast('请填写词语或语法形式。',true);return;}if(isFormKind(raw.kind)){raw.pos=KIND_LABELS[raw.kind];raw.reading='';raw.lemma=normalizeForm(raw.kind,raw.lemma);}
+      if(!isFormKind(raw.kind)&&!raw.sense){toast('请为这个意思填写简短的义项名称。',true);return;}
       const old=currentEntryRecord(false);const item=saveManualLearning(state,raw,{id:old?.id||null,material:getMaterial(ui.entry?.pid),annotation:f.has('furigana')?{pid:ui.entry.pid,sid:ui.entry.sid,tokenIndex:ui.entry.tokenIndex,surface:ui.entry.raw.surface,furigana:String(f.get('furigana'))}:null});if(!item)throw new Error('无法保存条目。');
       if(ui.pendingSenseAssignment){assignAnnotationSense(state,ui.pendingSenseAssignment,item.id);ui.pendingSenseAssignment=null;}
       persist();closeModal();render(true);toast('学习条目已保存，你编辑的内容优先保留。');
