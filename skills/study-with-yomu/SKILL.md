@@ -29,7 +29,8 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 ### 图谱词表与 UID 锁（网页端）
 
-- 网页端设置页可填 Turso 只读 token（仅存浏览器 localStorage，不进档案/备份/同步）。导入文章生成讲解前，网页端查 yomu-graph 全量词表，把义项 UID 候选传给 DeepSeek；tokens 从候选中选义项原样返回 `graph_uid` 并给 `graph_confidence`/`graph_reason`；默认接受 AI 选择不阻塞阅读，低置信标 ai-selected 待回顾，缺失/编造/defer 兜底第一个候选同样待回顾。回顾入口：网页端集中审阅 panel 与词卡标记（理由+candidates 一键替换，替换标 user-edited 且不被 AI 覆盖），或 CLI `Y sense-review` 列待回顾、`Y sense-accept [ID]` 接受（省略=全部）、`Y sense-replace ID UID` 一键替换。无 token 或查询失败时降级原流程。
+- 网页端设置页可填 Turso 只读 token（仅存浏览器 localStorage，不进档案/备份/同步）。导入文章生成讲解前，网页端按批（≤4 句）查 yomu-graph 全量词表：1–8 字窗口（含单字词）扫原文、alias 表补活用形（読んで→読む），候选上限 500 并按边界对齐/常用度评分、压缩为 rows 后受字符预算截断，把义项 UID 候选传给 DeepSeek；tokens 从候选中选义项原样返回 `graph_uid` 并给 `graph_confidence`/`graph_reason`；默认接受 AI 选择不阻塞阅读，低置信标 ai-selected 待回顾，缺失/编造/defer 兜底第一个候选同样待回顾。回顾入口：网页端集中审阅 panel 与词卡标记（理由+candidates 一键替换，替换标 user-edited 且不被 AI 覆盖），或 CLI `Y sense-review` 列待回顾、`Y sense-accept [ID]` 接受（省略=全部）、`Y sense-replace ID UID` 一键替换。无 token 或查询失败时降级原流程。
+- 语法白名单：图谱 grammar 共 595 条，生成前用每条的触发式（label 尾巴生成，含活用变体）对原文 fuzzy 扫描——汉字/假名变体归一（て居る→ている、て仕舞う→てしまう）、口语缩略（なきゃ/なくちゃ→なければならない、ちゃう/じゃう→てしまう、てる→ている、とく→ておく）、助词省略容忍、尾巴编辑距离容错——只把命中子集（带 matchScore/命中方式，宁多召回）作为 `grammar_context` 喂 DeepSeek。`kind=grammar` 只能二选一：复用已确认档案条目的 `learning_ref` 与原 form，或选用候选并原样返回 `graph_uid`（`grammar:…`）且 form 与候选一致；匹配不上不许发明新语法（如 `〜ことをアピールしたい`），确需讲解时 `graph_uid` 填 `none`，应用放进 formAudit 待用户逐条终审、不直接建档，句中讲解照常显示（标「待终审」），读完句子也不会自动建档，用户确认后才入档案。每句 grammar 1–3 项、最多 4 项，同 form+function 去重；form regex 校验保留。网页聊天 `learning_updates` 同样查图谱并遵守白名单；agent 待办与新闻包没有图谱候选时只许复用已确认条目，新语法一律进 audit。
 - 条目身份以图谱 UID 判定同一义项，`graphMapping.uid` 随档案保存；释义本身不改，讲解只能 minimal 改编；中文释义锁定，用户可改并标用户编辑。
 - v2 评分引擎是唯一推荐引擎：prepare-news/newsPlan、复习队列、网页端复现目标（weak_words）、connections 排序、输出练习候选全部用同一 v2 Memory 模型评分；旧加分评分只作无图谱信号时回退。图谱推荐（graph recommend）是选材与复现的最高优先级、非强制：按 v2 图谱 Memory 模型排序（状态映射假设 hypothesis-2：三档状态→mastery/confidence/half-life，回忆概率随时间衰减，答对/答错以 BKT 更新 mastery 并伸缩 half-life；近期错题与到期复习并入同一评分，义项以 UID 对齐）、词频语域（newspaper/wikipedia/web/subtitles）与已有 connections。回忆概率是假设模型输出，不是实测预测，不得据此宣称遗忘或自动改状态；材料自然性、兴趣、难度与事实可覆盖推荐，不得为凑词改动事实或硬塞。网页端设置页测试查询会列出当前图谱推荐；分析/聊天的额外复现词（weak_words）也按图谱推荐排序。无 token、查询失败或无 UID 条目时降级原逻辑，audit 规则不变。
 
@@ -60,7 +61,7 @@ description: 为使用 Yomu 一页日语的学习者选取日语新闻、生成�
 
 判定顺序：数字/套语→expression；具体实词抽掉就不成立→collocation（`雨が降る` 是搭配，不是主格语法）；槽位≥2→pattern（`〜たり〜たりする` 不是 grammar）；其余单功能→grammar。form 剥具体动词、时态、礼貌、否定（`読んでいました`→`〜ている`、`撮りました`→`写真を撮る`），无空格、标点、中文说明与括注，异形写 explanation 不并列；`surface` 才是原文片段。旧 `grammar` 记录不自动改类。
 
-校验失败按报错改 kind/form 重生成，最多三轮；三轮仍失败不要硬建档，把候选（kind/form/surface/meaning/issues/source）写 JSON 用 `Y audit-add 文件` 进 audit 队列，汇报用户待终审。`Y audit` 列待审；用户逐条决定后 `Y audit-confirm ID [--kind K --form F --function FN]` 建档（标 AI 生成）或 `Y audit-reject ID` 驳回，不批量通过、不替用户决定。网页端分析三轮失败与聊天学习更新不合格会自动进同一 audit 队列。
+校验失败按报错改 kind/form 重生成，最多三轮；三轮仍失败不要硬建档，把候选（kind/form/surface/meaning/issues/source）写 JSON 用 `Y audit-add 文件` 进 audit 队列，汇报用户待终审。生成注释/新闻包/聊天更新时新造的 `kind=grammar`（未复用已确认 `learning_ref`、未带图谱候选 `graph_uid`）应用会自动进同一 audit 队列、句中显示但不建档，不要为了绕过而改标 collocation/pattern 或借用不匹配的 UID。`Y audit` 列待审；用户逐条决定后 `Y audit-confirm ID [--kind K --form F --function FN]` 建档（标 AI 生成）或 `Y audit-reject ID` 驳回，不批量通过、不替用户决定。网页端分析三轮失败与聊天学习更新不合格会自动进同一 audit 队列。
 
 ### 选新闻和阅读
 

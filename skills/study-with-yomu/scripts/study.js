@@ -53,7 +53,7 @@ function createStudyTools(C) {
     const p=C.makeMaterial(String(pack.title||''),pack.text);p.id=id;p.source=source;
     const ids=p.sentences.filter(x=>C.hasLetters(x.text)).map(x=>x.id);
     if(!ids.length||!Array.isArray(pack.sentences)||pack.sentences.length!==ids.length||pack.sentences.some((x,i)=>x.id!==ids[i]||!String(x.translation||'').trim()))throw Error('阅读支持与原文句子或译文不一致。');
-    C.applyAnalysis(s,p,pack,ids,{requireComplete:true,requireRuby:true,requireGrammar:true});
+    C.applyAnalysis(s,p,pack,ids,{requireComplete:true,requireRuby:true,requireGrammar:true,grammarCandidates:[]});
     s.materials.push(p);return p;
   }
   function contentId(raw){let h=2166136261;for(const ch of JSON.stringify([raw.title,raw.instruction,raw.source_ja,raw.hints,raw.target_refs]))h=Math.imul(h^ch.codePointAt(0),16777619);return (h>>>0).toString(36);}

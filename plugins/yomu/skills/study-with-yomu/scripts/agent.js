@@ -31,7 +31,11 @@ function createAgentDesk(C, schema) {
     const sentences=p.sentences.filter(x=>C.hasLetters(x.text)&&(!ids||ids.includes(x.id))&&(force||!C.sentenceSupportComplete(x,p.analysis?.sentences.find(a=>a.id===x.id))));
     return sentences.map(x=>{
       const ctx=C.buildLearningContext(s,x.text,{material:p,sentenceIds:[x.id],reservePlanChars:0});
-      return add(s,'analysis',p.id+'/'+x.id,{pid:p.id,sid:x.id},{title:p.title,profile:s.profile,sentences:[{id:x.id,text:x.text}],learning_context:ctx.data},ctx.refs);
+      const confirmed=Object.entries(ctx.refs).map(([ref,id])=>({ref,item:C.findLearning(s,id)}))
+        .filter(({item})=>item&&C.isFormKind(item.kind))
+        .map(({ref,item})=>({learning_ref:ref,kind:item.kind,form:item.lemma,function:item.function||'',graph_uid:item.graphUid||''}));
+      return add(s,'analysis',p.id+'/'+x.id,{pid:p.id,sid:x.id},{title:p.title,profile:s.profile,sentences:[{id:x.id,text:x.text}],learning_context:ctx.data,
+        grammar_context:{confirmed,rule:'kind=grammar 只能复用 confirmed 的 learning_ref 与原 form；没有匹配的已确认条目时不要发明新语法，确需讲解可返回但 graph_uid 填 none，应用会放进 audit 待用户终审、不直接建档。每句 grammar 1–3 项、最多 4 项，同 form+function 只一次。'}},ctx.refs);
     });
   }
   function askChat(s,p,thread,question,retryId){
@@ -103,7 +107,7 @@ function createAgentDesk(C, schema) {
     const m=r.meta,refs=r.refs,at=time(),p=s.materials.find(x=>x.id===m.pid);
     if(r.type==='analysis'){
       if(!p||!data.sentences?.[0]?.translation?.trim())throw Error('文章不存在或缺少译文。');
-      C.applyAnalysis(s,p,data,[m.sid],{refs,requireComplete:true,requireRuby:true,requireGrammar:true});
+      C.applyAnalysis(s,p,data,[m.sid],{refs,requireComplete:true,requireRuby:true,requireGrammar:true,grammarCandidates:[]});
     } else if(r.type==='chat'){
       const c=p?.chats.find(x=>x.id===m.tid),u=c?.messages.find(x=>x.id===m.mid);if(!u)throw Error('原对话已删除。');
       const a=C.parseChatResponse(data);
@@ -112,7 +116,7 @@ function createAgentDesk(C, schema) {
       if(sid&&!c.sentenceId)c.sentenceId=sid;
       const board=sentence&&C.saveBoard(data.board,sentence.text,p.analysis?.sentences.find(x=>x.id===sentence.id)?.tokens);
       if(!c.messages.some(x=>x.replyTo===u.id))c.messages.splice(c.messages.indexOf(u)+1,0,{id:r.id,role:'assistant',replyTo:u.id,content:C.answerPlainText(a.blocks),blocks:a.blocks,...(board?{board}:{}),at});
-      if(m.allow&&s.settings.autoLearn&&!u.learningDone)C.applyLearningUpdates(s,p,a,u.content+'\n'+(c.selection||''),{refs,eventId:r.key,allow:true});
+      if(m.allow&&s.settings.autoLearn&&!u.learningDone)C.applyLearningUpdates(s,p,a,u.content+'\n'+(c.selection||''),{refs,eventId:r.key,allow:true,grammarCandidates:[]});
       u.learningDone=true;u.error='';c.updatedAt=p.updatedAt=at;
       if(!s.history.chats.some(x=>x.id===r.key))s.history.chats.push({id:r.key,pid:p.id,at});
     } else if(r.type==='review'){

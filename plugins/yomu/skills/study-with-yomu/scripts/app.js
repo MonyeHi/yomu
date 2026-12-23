@@ -40,6 +40,11 @@ const FORM_KIND_RULES=' 形式类条目必须分四类并给规范形 form：gra
 PROMPTS.analysis+=FORM_KIND_RULES+' 每句 grammar 数组每项必须带 kind 与 form。';
 PROMPTS.chat+=FORM_KIND_RULES;
 PROMPTS.learning+=FORM_KIND_RULES+' learning_updates 的 kind 用 vocabulary/grammar/collocation/pattern/expression，形式类 lemma 写规范形。';
+const V21_PROMPTS={...PROMPTS};
+const GRAMMAR_WHITELIST_RULES=' 语法白名单：kind=grammar 的条目只能二选一——(1) 复用 learning_context related 中已确认条目，原样返回其 learning_ref 与原 form；(2) 选用 grammar_context 候选，原样返回其 uid 到 graph_uid，form 必须与该候选的 form/尾巴一致。两者都没有的语法不要新造 form（如把具体动词拼成〜ことをアピールしたい）；确有讲解价值时仍可返回，但不带 learning_ref/graph_uid，应用会把它放进 audit 待用户终审、不直接建档，句中讲解照常显示。每句 grammar 1–3 项、最多 4 项，同 form+function 只返回一次。';
+PROMPTS.analysis+=GRAMMAR_WHITELIST_RULES;
+PROMPTS.chat+=GRAMMAR_WHITELIST_RULES;
+PROMPTS.learning+=GRAMMAR_WHITELIST_RULES+' learning_updates 中 kind=grammar 同样遵守：复用 learning_ref，或带 grammar_context 候选的 graph_uid；新造语法进 audit 不建档。词汇更新有 graph_context 候选时把所选义项 uid 写进 graph_uid。';
 const V15_CONTEXT_DEFAULTS={weakWords:30,related:40,reviewGrammar:0,maxChars:10000,historyMessages:12,historyChars:8000};
 const CONTEXT_DEFAULTS={weakWords:0,related:80,reviewGrammar:0,maxChars:6000,historyMessages:8,historyChars:6000};
 const OUTPUT_DEFAULTS={difficulty:0,type:'translate',poolSize:12,autoAdapt:true};
@@ -203,7 +208,7 @@ function normalizeFormAudit(raw){
   return {id:str(raw.id,500)||uid(),at:str(raw.at,40)||now(),status:['pending','confirmed','rejected'].includes(raw.status)?raw.status:'pending',
     kind,form:str(raw.form||raw.lemma,120),surface:str(raw.surface,300),meaning:str(raw.meaning,700),explanation:str(raw.explanation,2500),
     connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,example:str(raw.example,500),translation:str(raw.translation,700),
-    jlpt:/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'',issues:arr(raw.issues).filter(x=>typeof x==='string').map(x=>x.slice(0,300)).slice(0,12),
+    jlpt:/^N[1-5]$/.test(raw.jlpt)?raw.jlpt:'',graphUid:str(raw.graphUid||raw.graph_uid,120),issues:arr(raw.issues).filter(x=>typeof x==='string').map(x=>x.slice(0,300)).slice(0,12),
     origin:str(raw.origin,60)||'ai-generated',source:str(raw.source,300),decidedAt:str(raw.decidedAt,40),recordId:str(raw.recordId,500)};
 }
 function addFormAudit(s,candidate,issues=[],source=''){
@@ -219,10 +224,14 @@ function confirmFormAudit(s,id,{kind,form,function:fn}={}){
   if(entry.status!=='pending')throw new Error('这条 audit 已处理（'+entry.status+'），不能重复确认。');
   const finalKind=normalizeKind(kind||entry.kind,'grammar'),finalForm=normalizeForm(finalKind,form||entry.form),finalFunction=normalizeFunction(fn)||entry.function||splitFormFunction(form||entry.form).function;
   const item=upsertLearning(s,{kind:finalKind,lemma:finalForm,pos:KIND_LABELS[finalKind],meaning:entry.meaning,explanation:entry.explanation,
-    connection:entry.connection,function:finalFunction,example:entry.example,translation:entry.translation,jlpt:entry.jlpt,surface:entry.surface,origin:'ai-generated'},
+    connection:entry.connection,function:finalFunction,example:entry.example,translation:entry.translation,jlpt:entry.jlpt,surface:entry.surface,graphUid:entry.graphUid,origin:'ai-generated'},
     {status:'learning',evidence:'audit 用户确认：'+entry.form+'（'+entry.kind+'）',type:'audit'});
   if(!item)throw new Error('audit 条目无法建档（可能已被删除记录抑制）。');
   entry.status='confirmed';entry.decidedAt=now();entry.recordId=item.id;entry.kind=finalKind;entry.form=finalForm;entry.function=finalFunction;
+  // The sentence annotation that waited in audit becomes a normal archived
+  // entry now that the user has decided it item by item.
+  for(const material of arr(s.materials))for(const a of arr(material.analysis?.sentences))for(const g of arr(a.grammar))
+    if(g.auditPending&&g.kind===finalKind&&g.lemma===finalForm&&(g.function||'')===(finalFunction||'')){g.auditPending=false;g.learningId=item.id;if(entry.graphUid)g.graphUid=entry.graphUid;}
   return item;
 }
 function rejectFormAudit(s,id){
@@ -418,7 +427,7 @@ function normalizeGrammar(raw) {
   const lemma=isFormKind(kind)?normalizeForm(kind,raw?.form||raw?.lemma):str(raw?.form||raw?.lemma,120),fn=isFormKind(kind)?(normalizeFunction(raw?.function)||splitFormFunction(raw?.form||raw?.lemma).function):'';
   return {kind,learningKind:kind,lemma,surface:str(raw?.surface,300),reading:'',pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw?.pos),
     meaning:str(raw?.meaning,700),explanation:str(raw?.explanation,2500),example:str(raw?.example,500),connection:normalizeConnection(raw?.connection),function:fn,
-    translation:str(raw?.translation,700),learningId:str(raw?.learningId,500),manualSense:!!raw?.manualSense,jlpt:/^N[1-5]$/.test(raw?.jlpt)?raw.jlpt:''};
+    translation:str(raw?.translation,700),learningId:str(raw?.learningId,500),manualSense:!!raw?.manualSense,graphUid:str(raw?.graphUid||raw?.graph_uid,120),auditPending:!!raw?.auditPending,jlpt:/^N[1-5]$/.test(raw?.jlpt)?raw.jlpt:''};
 }
 // These forms find candidates, not meanings. In particular, a shared spelling
 // such as ように or が never proves that two grammatical functions are equal.
@@ -471,6 +480,244 @@ function equivalentGrammarRecord(s,raw){
  const candidates=s.learning.filter(x=>grammarReferenceCompatible(raw,x)&&(meaning(raw)&&meaning(raw)===meaning(x)||tags.length&&grammarFunctions(x).some(tag=>tags.includes(tag))));
  return candidates.length===1?candidates[0]:null;
 }
+// --- Graph candidate coverage + grammar whitelist -------------------------
+// Candidate windows cover every 1–8 character span of a Japanese run,
+// including single-kanji/katakana words (猫, 雨, 本) that the old 2–8 window
+// missed inside longer runs. Single hiragana are particles, not words, and
+// stay out unless the whole run is one kana. No 600-window truncation: a
+// per-batch text (≤4 sentences) yields ~2k windows, queried in IN chunks;
+// the safety cap only guards pathological long inputs.
+function graphSurfaceWindows(text,limit=4000){
+  const windows=new Set(),runs=String(text||'').normalize('NFKC').match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]+/gu)||[];
+  for(const run of runs){const chars=[...run];
+    for(let i=0;i<chars.length;i++)for(let len=1;len<=8&&i+len<=chars.length;len++){
+      const w=chars.slice(i,i+len).join('');
+      if(len===1&&/^\p{Script=Hiragana}$/u.test(w)&&chars.length>1)continue;
+      windows.add(w);
+    }
+  }
+  const all=[...windows];
+  if(all.length<=limit)return all.sort((a,b)=>b.length-a.length||a.localeCompare(b));
+  const units=sourceUnits(String(text||'')),starts=new Set(units.map(u=>u.start)),ends=new Set(units.map(u=>u.end)),plain=String(text||'');
+  const score=w=>{let best=w.length*10;let i=plain.indexOf(w);while(i>=0){best=Math.max(best,w.length*10+(starts.has(i)?8:0)+(ends.has(i+w.length)?8:0));i=plain.indexOf(w,i+1);}return best;};
+  return all.map(w=>[score(w),w]).sort((a,b)=>b[0]-a[0]).slice(0,limit).map(x=>x[1]);
+}
+// Rank matched graph words for the prompt: boundary-aligned, longer and
+// common forms first, so the 500-candidate cap and the character budget
+// drop spurious cross-boundary substrings before real words.
+function graphCandidateScore(candidate,text){
+  const units=sourceUnits(String(text||'')),starts=new Set(units.map(u=>u.start)),ends=new Set(units.map(u=>u.end)),plain=String(text||'');
+  let score=0;
+  for(const surface of [candidate.surface,...arr(candidate.surfaces)].filter(Boolean)){
+    let best=[...surface].length*10,i=plain.indexOf(surface);
+    while(i>=0){best=Math.max(best,[...surface].length*10+(starts.has(i)?8:0)+(ends.has(i+surface.length)?8:0));i=plain.indexOf(surface,i+1);}
+    if(/^\p{Script=Hiragana}+$/u.test(surface)&&[...surface].length>=3)best-=5;
+    score=Math.max(score,best);
+  }
+  if(candidate.common)score+=5;
+  if(candidate.lemma&&candidate.lemma===candidate.surface)score+=3;
+  score+={writing:4,generated_inflection:3,reading:1}[candidate.aliasKind]||0;
+  return score;
+}
+// Compact rows for DeepSeek: [surface,lemma,readings,forms,senses] with
+// senses as [uid,gloss,pos]. Object form at 500 candidates measured ~94k
+// chars on a 165-char sample; compact rows plus a budget keep the same
+// coverage near the old 120-candidate volume.
+function compactGraphContext(candidates,{maxChars=32000,senseLimit=5,glossLimit=70}={}){
+  const rows=[];let size=0;
+  for(const c of arr(candidates)){
+    const row=[c.surface,c.lemma||'',arr(c.readings).slice(0,2),arr(c.forms).slice(0,3),
+      arr(c.senses).slice(0,senseLimit).map(s=>[s.uid,str(s.gloss,glossLimit),str(s.pos,20)])];
+    const len=JSON.stringify(row).length+1;
+    if(rows.length&&size+len>maxChars)break;
+    rows.push(row);size+=len;
+  }
+  return {columns:['surface','lemma','readings','forms','senses[uid,gloss,pos]'],rows};
+}
+function selectGraphCandidates(candidates,text,{cap=500,maxChars=32000}={}){
+  const rankedAll=arr(candidates).map(c=>({...c,score:graphCandidateScore(c,text)}))
+    .sort((a,b)=>b.score-a.score||b.surface.length-a.surface.length||a.surface.localeCompare(b.surface));
+  // Homograph floods (私 x12) must not eat the budget: at most 5 words
+  // per matched surface, common forms ranked first by score.
+  const perSurface=new Map(),ranked=[];
+  for(const c of rankedAll){const n=perSurface.get(c.surface)||0;if(n>=5)continue;perSurface.set(c.surface,n+1);ranked.push(c);if(ranked.length>=cap)break;}
+  // Apply the prompt budget here too so applyAnalysis validates against
+  // exactly the candidates DeepSeek was shown.
+  const kept=[];let size=0;
+  for(const c of ranked){
+    const len=JSON.stringify(compactGraphContext([c]).rows[0]).length+1;
+    if(kept.length&&size+len>maxChars)break;
+    kept.push(c);size+=len;
+  }
+  return kept;
+}
+// Grammar graph rows are {uid,label,data:{formation,level,meaning_en}} with
+// labels like "Verb-て + います" / "Noun / V dict + に難くない" / "X + が".
+// The tail after the last + is the reusable form's fixed material.
+function grammarCandidateTails(label){
+  const text=str(label,200),segment=text.includes('+')?text.split('+').at(-1):text,tails=new Set();
+  for(const part of segment.split(/\/|\bor\b/u)){
+    const clean=part.trim();
+    const expand=clean.replace(/\(([^)]*)\)/gu,'$1'),drop=clean.replace(/\([^)]*\)/gu,'');
+    for(const variant of [expand,drop]){
+      const runs=variant.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]+/gu)||[];
+      if(runs.length&&!/\s|[A-Za-z]/.test(variant.trim()))tails.add(runs.join(''));
+      for(const run of runs)if([...run].length>=2)tails.add(run);
+    }
+  }
+  return [...tails].filter(Boolean);
+}
+const GRAMMAR_POLITE_BASE={'います':'いる','あります':'ある','できます':'できる','なります':'なる','です':'だ','ます':'る'};
+function grammarTailVariants(tail){
+  const variants=new Set([tail]);
+  const bases=[tail];
+  for(const [polite,plain] of Object.entries(GRAMMAR_POLITE_BASE))if(tail.endsWith(polite))bases.push(tail.slice(0,-polite.length)+plain);
+  for(const base of bases){
+    variants.add(base);
+    for(const form of grammarTailVariantsPlain(base))variants.add(form);
+    // て/で + auxiliary: います (label "Verb-て + います") also surfaces as
+    // ている/でいた/ています… in sentences and as form 〜ている.
+    if(/^(?:いる|ある|おく|しまう|みる)$/.test(base)||GRAMMAR_AUXILIARIES.some(([aux])=>base===aux))
+      for(const form of grammarTailVariantsPlain(base))for(const prefix of ['て','で'])variants.add(prefix+form);
+  }
+  return [...variants];
+}
+function grammarTailVariantsPlain(base){
+  const out=new Set([base]);
+  for(const [aux,forms] of GRAMMAR_AUXILIARIES)if(base.endsWith(aux))for(const f of forms)out.add(base.slice(0,-aux.length)+f);
+  // Verb-like tails conjugate too: しまう -> しまった/しまいます/しまわない,
+  // so 読んじゃった (expanded 読んでしまった) still triggers 〜てしまう.
+  const stem=base.slice(0,-1),last=base.at(-1);
+  if(last==='う'){out.add(stem+'った');out.add(stem+'います');out.add(stem+'いました');out.add(stem+'わない');out.add(stem+'って');}
+  else if(last==='る'){out.add(stem+'た');out.add(stem+'ます');out.add(stem+'ました');out.add(stem+'ない');out.add(stem+'て');}
+  else if('くぐすつぬぶむ'.includes(last||'')){const te={く:'いて',ぐ:'いで',す:'して',つ:'って',ぬ:'んで',ぶ:'んで',む:'んで'}[last];out.add(stem+te);out.add(stem+te.slice(0,-1)+'た');}
+  return [...out];
+}
+function grammarCandidateForms(candidate){
+  const forms=new Set();
+  for(const tail of arr(candidate?.tails).length?candidate.tails:grammarCandidateTails(candidate?.label))
+    for(const variant of grammarTailVariants(tail))forms.add('〜'+variant);
+  if(candidate?.form)forms.add(normalizeForm('grammar',candidate.form));
+  return forms;
+}
+function grammarFormMatchesCandidate(form,candidate){
+  const clean=normalizeForm('grammar',form),forms=grammarCandidateForms(candidate);
+  if(forms.has(clean))return true;
+  // Short kana prefix/suffix drift only (〜なければならない vs candidate
+  // 〜ければならない); a long content prefix (〜ことをアピールしたい vs
+  // 〜たい) is a different, invented form and must not pass.
+  const tail=clean.replace(/^〜/,'');
+  for(const candidateForm of forms){
+    const other=candidateForm.replace(/^〜/,'');
+    if(tail.length>other.length&&tail.endsWith(other)&&[...tail.slice(0,-other.length)].length<=2&&/^\p{Script=Hiragana}+$/u.test(tail.slice(0,-other.length)))return true;
+    if(other.length>tail.length&&other.endsWith(tail)&&[...other.slice(0,-tail.length)].length<=2&&/^\p{Script=Hiragana}+$/u.test(other.slice(0,-tail.length)))return true;
+  }
+  return false;
+}
+// Trigger regex for one grammar point, built from its form tails and
+// inflection variants (〜ている -> て(いる|います|いた|…)|で(いる|…)).
+// Entries without an explicit pattern derive it from the label tail.
+function grammarTriggerRegex(candidate){
+  const tails=arr(candidate?.tails).length?candidate.tails:grammarCandidateTails(candidate?.label||candidate?.form||'');
+  const variants=[...new Set(tails.flatMap(tail=>grammarTailVariants(tail)))].filter(Boolean)
+    .sort((a,b)=>b.length-a.length);
+  if(!variants.length)return null;
+  const esc=v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return new RegExp(variants.map(esc).join('|'),'gu');
+}
+// Fuzzy recall for grammar triggers: kanji/kana variants, colloquial
+// contractions and one-edit tail approximations. Recall beats precision
+// here — DeepSeek淘汰s candidates that do not fit, a missed candidate can
+// never be chosen and its grammar would fall into audit instead.
+const GRAMMAR_KANJI_VARIANTS=[['居る','いる'],['居ます','います'],['居た','いた'],['居ない','いない'],['仕舞う','しまう'],['仕舞った','しまった'],['仕舞います','しまいます'],['有る','ある'],['無い','ない'],['出来る','できる'],['出来ます','できます'],['頂く','いただく'],['下さい','ください'],['欲しい','ほしい'],['良い','いい'],['時','とき'],['事','こと'],['物','もの'],['所','ところ'],['為に','ために'],['様に','ように'],['程','ほど'],['迄','まで'],['位','くらい'],['何故','なぜ'],['如何','いかが']];
+const GRAMMAR_CONTRACTIONS=[['なきゃ','なければならない'],['なくちゃ','なければならない'],['なけりゃ','なければならない'],['なくては','なければ'],['なきゃいけない','なければならない'],['ちゃった','てしまった'],['じゃった','でしまった'],['ちゃって','てしまって'],['じゃって','でしまって'],['ちゃいます','てしまいます'],['じゃいます','でしまいます'],['ちゃう','てしまう'],['じゃう','でしまう'],['てる','ている'],['でる','でいる'],['てた','ていた'],['でた','でいた'],['てます','ています'],['でます','でいます'],['とく','ておく'],['どく','でおく'],['といて','ておいて'],['どいて','でおいて'],['てく','ていく'],['でく','でいく'],['んだ','のだ'],['んです','のです'],['なんだ','なのだ'],['じゃ','では'],['ちゃ','ては']];
+function grammarVariantText(text){
+  let out=String(text||'').normalize('NFKC');
+  out=[...out].map(ch=>{const c=ch.codePointAt(0);return c>=0x30a1&&c<=0x30f6?String.fromCodePoint(c-0x60):ch;}).join('');
+  for(const [from,to] of GRAMMAR_KANJI_VARIANTS)out=out.replaceAll(from,to);
+  return out;
+}
+function grammarExpandedText(text){
+  let out=grammarVariantText(text);
+  for(const [from,to] of [...GRAMMAR_CONTRACTIONS].sort((a,b)=>b[0].length-a[0].length))out=out.replaceAll(from,to);
+  return out;
+}
+function grammarEditDistance(a,b){
+  const x=[...a],y=[...b];if(Math.abs(x.length-y.length)>1)return 2;
+  let prev=y.map((_,j)=>j);
+  for(let i=1;i<=x.length;i++){const cur=[i];for(let j=1;j<=y.length;j++)
+    cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(x[i-1]===y[j-1]?0:1));prev=cur;}
+  return prev[y.length];
+}
+function grammarFuzzyHit(tails,text){
+  // One-edit approximation of a tail (length>=4) anywhere in the text,
+  // anchored on a shared first or last kana to avoid pure noise.
+  const plain=grammarVariantText(text),chars=[...plain];
+  for(const tail of tails){
+    const target=grammarVariantText(tail),len=[...target].length;
+    if(len<4)continue;
+    for(let i=0;i<chars.length;i++)for(const size of [len-1,len,len+1]){
+      if(size<3||i+size>chars.length)continue;
+      const sub=chars.slice(i,i+size).join('');
+      if(sub[0]!==target[0]&&sub.at(-1)!==target.at(-1))continue;
+      if(grammarEditDistance(sub,target)<=1)return {hit:len,score:.68};
+    }
+  }
+  return null;
+}
+// Match the 595 graph grammar points against one batch of sentences by
+// scanning each point's trigger regex over the text, longest hit first.
+// Only the hit subset is fed to DeepSeek as grammar_context.
+function matchGrammarCandidates(rows,text,{cap=64}={}){
+  const plain=String(text||'').normalize('NFKC'),units=sourceUnits(plain),out=[];
+  const variantText=grammarVariantText(plain),expandedText=grammarExpandedText(plain);
+  for(const row of arr(rows)){
+    const data=typeof row?.data==='string'?(()=>{try{return JSON.parse(row.data);}catch{return {};}})():(row?.data||row||{});
+    const tails=grammarCandidateTails(row?.label);
+    if(!tails.length||!row?.uid)continue;
+    let hit=0,matchScore=0,matchMethod='';
+    const scan=(haystack,score,method,boundedCheck)=>{
+      const trigger=grammarTriggerRegex({tails});if(!trigger)return;
+      for(const m of haystack.matchAll(trigger)){
+        const variant=m[0],i=m.index;
+        const bounded=!boundedCheck||[...variant].length>1||units.some(u=>u.word&&u.start===i&&u.end===i+variant.length);
+        if(bounded&&score>matchScore){matchScore=score;matchMethod=method;hit=Math.max(hit,[...variant].length);}
+      }
+    };
+    scan(plain,1,'exact',true);
+    if(!matchScore)scan(variantText,.95,'variant',false);
+    if(!matchScore)scan(expandedText,.9,'contraction',false);
+    if(!matchScore){
+      // Particle-omission tolerance: ことができる -> ことできる etc.
+      const dropped=tails.flatMap(tail=>[...tail].map((ch,i)=>'はがをにへとも'.includes(ch)&&[...tail].length>=4?tail.slice(0,i)+tail.slice(i+1):null).filter(Boolean));
+      if(dropped.length){const trigger=grammarTriggerRegex({tails:dropped});
+        if(trigger)for(const m of variantText.matchAll(trigger)){matchScore=.85;matchMethod='particle-omitted';hit=Math.max(hit,[...m[0]].length);break;}}
+    }
+    if(!matchScore){const fuzzy=grammarFuzzyHit(tails,plain);if(fuzzy){matchScore=fuzzy.score;matchMethod='fuzzy';hit=fuzzy.hit;}}
+    if(hit)out.push({uid:str(row.uid,120),label:str(row.label,200),tails,form:[...grammarCandidateForms({tails,label:row.label})].find(f=>/^〜[てで](?:いる|ある|おく|しまう)$/u.test(f))||'〜'+tails.sort((a,b)=>b.length-a.length)[0],
+      level:str(data.level||row.level,10),meaning:str(data.meaning_en||row.meaning,160),formation:str(data.formation||row.formation,200),trigger:String(grammarTriggerRegex({tails})?.source||''),matchScore,matchMethod,hit});
+  }
+  return out.sort((a,b)=>b.matchScore-a.matchScore||b.hit-a.hit||(a.level||'N9').localeCompare(b.level||'N9')).slice(0,cap)
+    .map(({hit,trigger,...rest})=>rest);
+}
+function compactGrammarContext(candidates){
+  return {columns:['uid','form','label','level','meaning','matchScore','matchMethod'],
+    rows:arr(candidates).map(c=>[c.uid,c.form,c.label,c.level||'',str(c.meaning,120),c.matchScore??'',c.matchMethod||''])};
+}
+// Whitelist decision for one generated grammar item. candidates=null means
+// no graph was queried (degraded flow); an array (possibly empty) enforces:
+// reuse a confirmed archive record, or carry a candidate graph_uid whose
+// form matches. Anything else is new grammar for the user's audit queue.
+function grammarWhitelistIssue(clean,{candidates=null,record=null}={}){
+  if(candidates===null||clean.kind!=='grammar')return '';
+  if(record)return '';
+  const uid=str(clean.graphUid,120);
+  if(!uid)return '新增语法「'+clean.lemma+'」未带 graph_uid，也未复用已确认条目（learning_ref），进 audit 待用户终审，不直接建档。';
+  const candidate=arr(candidates).find(c=>c.uid===uid);
+  if(!candidate)return '语法「'+clean.lemma+'」的 graph_uid「'+uid+'」不在图谱 grammar 候选中，进 audit 待用户终审，不直接建档。';
+  if(!grammarFormMatchesCandidate(clean.lemma,candidate))return '语法「'+clean.lemma+'」与所选图谱候选「'+candidate.form+'」（'+uid+'）形式不一致，进 audit 待用户终审，不直接建档。';
+  return '';
+}
 function grammarSupportIssues(analysis){
  if(!Array.isArray(analysis?.grammar)||!analysis.grammar.length)return ['数据结构缺失：grammar 必须是非空数组，每句至少提供 1 项真实的语法/搭配/句型/表达。'];
  const placeholder=/^(?:同上|略|省略|已知|无|没有|暂无|(?:本句|这句)?(?:无|没有|暂无)(?:特殊|额外)?(?:语法点?|文法)|none|n\/a)$/iu,issues=[];
@@ -517,8 +764,8 @@ function upsertLearning(s, raw, opts = {}) {
   if (!raw.lemma || !hasLetters(raw.lemma)) return null;
   if(isLearningSuppressed(s,raw))return null;
   const key = itemKey(raw);
-  const incomingMapping=normalizeGraphMapping(raw.graphMapping)||(raw.graphUid?normalizeGraphMapping({uid:raw.graphUid,origin:raw.graphSelection||'graph',
-    confidence:raw.graphConfidence,reason:raw.graphReason,candidates:raw.graphCandidates,reviewStatus:raw.graphReview}):undefined);
+  const incomingMapping=!isFormKind(raw.kind)&&(normalizeGraphMapping(raw.graphMapping)||(raw.graphUid?normalizeGraphMapping({uid:raw.graphUid,origin:raw.graphSelection||'graph',
+    confidence:raw.graphConfidence,reason:raw.graphReason,candidates:raw.graphCandidates,reviewStatus:raw.graphReview}):undefined));
   let item = findLearning(s, raw);
   // Same graph word the user already settled: reuse that record instead of
   // archiving the AI's new pick as a duplicate sense.
@@ -528,7 +775,7 @@ function upsertLearning(s, raw, opts = {}) {
   if (!item) {
     item = {id:'lr:'+uid(), aliases:[key], kind:normalizeKind(raw.kind,'vocabulary'), lemma:raw.lemma,
       reading:raw.reading || '', pos:isFormKind(raw.kind)?KIND_LABELS[raw.kind]:(raw.pos||''), sense:isFormKind(raw.kind)?'':senseLabel(raw), legacySense:false, meaning:raw.meaning || '', explanation:raw.explanation || '', connection:str(raw.connection,60), function:normalizeFunction(raw.function), origin:str(raw.origin,60),
-      jlpt:raw.jlpt || '', status:'encountered', contextEnabled:true, contextUpdatedAt:'', counterParts:[], mergedKeys:[], manualStatus:false, manualDefinition:false, notes:'', variants:[],
+      jlpt:raw.jlpt || '', graphUid:isFormKind(raw.kind)?str(raw.graphUid||raw.graph_uid,120):'', status:'encountered', contextEnabled:true, contextUpdatedAt:'', counterParts:[], mergedKeys:[], manualStatus:false, manualDefinition:false, notes:'', variants:[],
       meanings:[], examples:[], sources:[], encodings:[], seenCount:0, askedCount:0, evidence:[], confidence:0, createdAt:time, updatedAt:time, lastSeenAt:time};
     const parent=s.learning.find(x=>x.kind==='vocabulary'&&x.wordGroupId&&dictionaryWordKey(x)===dictionaryWordKey(raw));
     if(parent)Object.assign(item,{wordGroupId:parent.wordGroupId,wordGroupLemma:parent.wordGroupLemma,wordGroupReading:parent.wordGroupReading});
@@ -538,6 +785,7 @@ function upsertLearning(s, raw, opts = {}) {
     item.meanings=arr(item.meanings);if(raw.meaning&&!item.meanings.includes(raw.meaning))item.meanings.push(raw.meaning);item.meanings=item.meanings.slice(-12);
     if(raw.meaning)item.meaning=raw.meaning;
     for (const field of ['explanation','jlpt','connection','function']) if (raw[field]) item[field] = raw[field];
+    if(isFormKind(raw.kind)&&(raw.graphUid||raw.graph_uid))item.graphUid=str(raw.graphUid||raw.graph_uid,120);
   }
   if (raw.surface && !item.variants.includes(raw.surface)) item.variants.push(str(raw.surface, 300));
   if (raw.example && !item.examples.some(e => e.ja === raw.example)) item.examples.push({ja:str(raw.example, 1000), zh:str(raw.translation, 1500)});
@@ -565,7 +813,7 @@ function itemsForSentence(p, sentenceId) {
   const a = p.analysis?.sentences?.find(x => x.id === sentenceId);
   if (!a) return [];
   return [...lexicalTokens(a).map(t => tokenItem(t, {text:p.sentences.find(x => x.id === sentenceId)?.text, translation:a.translation})),
-    ...arr(a.grammar).map(g => ({...g, kind:normalizeKind(g.kind||g.learningKind,'grammar'), example:g.example || p.sentences.find(x => x.id === sentenceId)?.text || '', translation:g.translation || a.translation}))];
+    ...arr(a.grammar).filter(g=>!g.auditPending).map(g => ({...g, kind:normalizeKind(g.kind||g.learningKind,'grammar'), example:g.example || p.sentences.find(x => x.id === sentenceId)?.text || '', translation:g.translation || a.translation}))];
 }
 function materialItems(s, p) {
   const entries = new Map();
@@ -623,7 +871,7 @@ function markComplete(s, p) {
 /* BOARD_FACTORY */
 const boardTools = typeof normalizeBoard === 'function' ? {BOARD_RULES,normalizeBoard,saveBoard,boardAudioKey,boardRequestFiles,drawcastBoard} : require('./board.js');
 
-function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false,graphCandidates=null}={}) {
+function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,requireRuby=false,requireGrammar=false,graphCandidates=null,grammarCandidates=null}={}) {
   if (!data || !Array.isArray(data.sentences)) throw new Error('AI 返回的分析格式不完整，请重试。');
   const updates = [];
   for (const sid of requiredIds) {
@@ -644,17 +892,33 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
       if(requireGrammar){const issues=grammarSupportIssues({grammar:[clean]});if(issues.length){const error=new Error('形式校验未通过：'+issues.slice(0,4).map(x=>x.replace('第 1 项','第 '+(index+1)+' 项')).join(' ')+' 请按规范改 kind/form 后重生成。');error.formAudit=[{kind:clean.kind,form:clean.lemma,surface:clean.surface,meaning:clean.meaning,explanation:clean.explanation,connection:clean.connection,example:clean.example,translation:clean.translation,jlpt:clean.jlpt,issues,source:p.id+'/'+sid}];throw error;}}
       let record=g?.learning_ref?findLearning(s,refs[g.learning_ref]||''):equivalentGrammarRecord(s,clean);
       if(g?.learning_ref&&!grammarReferenceCompatible(clean,record))throw new Error('形式类复用引用无效或类别/功能不一致：'+str(g.learning_ref,20)+'。请核对候选的原名称和本句用法，不要沿用不同功能的记录。');
-      if(record){const meaning=clean.meaning,explanation=clean.explanation;bindAnnotation(clean,record);clean.manualSense=false;if(!record.manualDefinition){clean.meaning=meaning;clean.explanation=explanation;}}
+      if(!record&&isFormKind(clean.kind))record=findLearning(s,clean);
+      if(record&&record.kind!==clean.kind)record=null;
+      if(record){const meaning=clean.meaning,explanation=clean.explanation,graphUid=clean.graphUid;bindAnnotation(clean,record);clean.manualSense=false;clean.graphUid=graphUid||record.graphUid||'';if(!record.manualDefinition){clean.meaning=meaning;clean.explanation=explanation;}}
+      // Grammar whitelist: a new grammar point that neither reuses a
+      // confirmed record nor carries a matching graph candidate uid waits
+      // in formAudit for the user's decision. It still displays in the
+      // sentence and never blocks reading or triggers a retry.
+      const whitelistIssue=grammarWhitelistIssue(clean,{candidates:grammarCandidates,record});
+      if(whitelistIssue){clean.auditPending=true;clean.learningId='';
+        addFormAudit(s,{kind:clean.kind,form:clean.lemma,surface:clean.surface,meaning:clean.meaning,explanation:clean.explanation,connection:clean.connection,function:clean.function,example:clean.example,translation:clean.translation,jlpt:clean.jlpt,graphUid:clean.graphUid},[whitelistIssue],'analysis:'+p.id+'/'+sid);}
       return clean;
     });
+    // Canonical dedupe (same kind+form+function once) and a per-sentence
+    // cap of 4, down from the old slice(0,16) pass-through.
+    const dedupedGrammar=[...new Map(grammar.map(g=>[g.kind+'|'+g.lemma+'|'+(g.function||''),g])).values()].slice(0,4);
     if(graphCandidates){
       // Default-accept the AI sense pick; never block reading on it. A valid
       // uid is accepted (low/missing confidence waits in the review list);
       // a missing, invented or deferred uid falls back to the first
       // candidate as low-confidence pending. No candidates: drop the uid.
       const bySurface=new Map();
-      for(const c of graphCandidates){const senses=normalizeGraphCandidates(c.senses);if(!c.surface||!senses.length)continue;
-        bySurface.set(c.surface,normalizeGraphCandidates([...(bySurface.get(c.surface)||[]),...senses]));}
+      for(const c of graphCandidates){const senses=normalizeGraphCandidates(c.senses);if(!senses.length)continue;
+        // Index every name the token may carry: matched surface (possibly an
+        // inflected alias like 読んで), lemma label and written forms, so
+        // 読んでいました (lemma 読む) still finds its candidate senses.
+        for(const key of [c.surface,c.lemma,...arr(c.surfaces),...arr(c.forms)].filter(Boolean))
+          bySurface.set(key,normalizeGraphCandidates([...(bySurface.get(key)||[]),...senses]));}
       for(const t of tokens){if(t.gap||!t.lemma)continue;
         const candidates=normalizeGraphCandidates([...(bySurface.get(t.lemma)||[]),...(bySurface.get(t.surface)||[])]);
         if(candidates.length){
@@ -677,9 +941,9 @@ function applyAnalysis(s, p, data, requiredIds,{refs={},requireComplete=false,re
             if(edited.manualDefinition){t.meaning=edited.meaning;t.sense=edited.sense;}}}
       }
     }
-    const validGrammar=grammar.filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface));
+    const validGrammar=dedupedGrammar.filter(g=>g.lemma&&g.surface&&original.text.includes(g.surface));
     for(const t of tokens)if(!t.gap&&t.lemma){const item=findLearning(s,tokenItem(t));if(item?.manualDefinition)for(const key of ['lemma','reading','pos','sense','meaning','jlpt'])t[key]=item[key]||'';}
-    for(const g of grammar){const item=findLearning(s,g);if(item?.manualDefinition)for(const key of ['lemma','meaning','explanation','jlpt'])g[key]=item[key]||'';}
+    for(const g of dedupedGrammar){if(g.auditPending)continue;const item=findLearning(s,g);if(item?.manualDefinition)for(const key of ['lemma','meaning','explanation','jlpt'])g[key]=item[key]||'';}
     const update={id:sid,translation:str(raw.translation,2500),tokens,grammar:validGrammar,analyzedAt:now()};
     restoreSenseAssignments(s,p,update);
     if(requireComplete){const coverage=annotationCoverage(original.text,update);if(!coverage.complete)throw new Error('本句尚有 '+coverage.issues.length+' 处词语缺少完整注释：'+coverage.issues.slice(0,8).map(x=>'「'+str(x.surface,22).trim()+'」'+x.reason).join('、')+'。重复词、已掌握词、助词和数字也须逐次返回，不得省略。');}
@@ -1102,21 +1366,32 @@ function recordQuestionItem(s,p,raw,eventId,reason) {
     ...(eventId?{eventId:str(eventId,500),materialId:str(p?.id,150)}:{})});
   return item;
 }
-function applyLearningUpdates(s,p,data,evidenceText,{refs={},eventId='',allow=true}={}) {
+function applyLearningUpdates(s,p,data,evidenceText,{refs={},eventId='',allow=true,graphCandidates=null,grammarCandidates=null}={}) {
   if(!allow)return 0;let changed=0;const touched=new Set();
   for(const raw of arr(data?.updates||data?.learning_updates).slice(0,8)) {
     if(!raw||typeof raw!=='object'||Array.isArray(raw))continue;
     const surface=str(raw.surface,300),reason=str(raw.reason,600);
     if(!surface||!evidenceText.includes(surface)||!raw.lemma||raw.status!=='learning'||!reason||num(raw.confidence,1)<0.5)continue;
     const kind=normalizeKind(raw.kind,'vocabulary');
-    let value={kind,lemma:isFormKind(kind)?normalizeForm(kind,raw.form||raw.lemma):str(raw.lemma,120),reading:str(raw.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),explanation:str(raw.explanation,1500),connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,surface};
+    let value={kind,lemma:isFormKind(kind)?normalizeForm(kind,raw.form||raw.lemma):str(raw.lemma,120),reading:str(raw.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(raw.pos),sense:str(raw.sense,160)||str(raw.meaning,160),meaning:str(raw.meaning,700),explanation:str(raw.explanation,1500),connection:normalizeConnection(raw.connection),function:normalizeFunction(raw.function)||splitFormFunction(raw.form||raw.lemma).function,graphUid:str(raw.graphUid||raw.graph_uid,120),surface};
     if(isFormKind(kind)){const check=validateFormKind(kind,value.lemma,value.function);if(!check.ok){addFormAudit(s,{kind,form:value.lemma,surface,meaning:value.meaning,explanation:value.explanation,connection:value.connection,function:value.function},check.issues,'chat:'+eventId);continue;}}
     const referred=refs[raw.learning_ref]?findLearning(s,refs[raw.learning_ref]):null;
     if(referred){
       if(referred.kind!==kind||(isFormKind(kind)?!grammarReferenceCompatible(value,referred):referred.lemma!==value.lemma)||(!isFormKind(kind)&&value.reading&&referred.reading!==value.reading)||(!isFormKind(kind)&&raw.sense&&senseLabel(value)!==senseLabel(referred)))continue;
       value={...referred,surface};
     }
-    else if(isFormKind(kind)){const existing=equivalentGrammarRecord(s,value);if(existing)value={...existing,surface};}
+    else if(isFormKind(kind)){const existing=equivalentGrammarRecord(s,value)||findLearning(s,value);if(existing&&existing.kind===kind)value={...existing,surface,graphUid:value.graphUid||existing.graphUid||''};}
+    // Grammar whitelist (chat path): new grammar without a confirmed
+    // learning_ref or a matching graph candidate uid goes to audit.
+    const whitelistIssue=grammarWhitelistIssue(value,{candidates:grammarCandidates,record:referred||(value.id?findLearning(s,value.id):null)});
+    if(whitelistIssue){addFormAudit(s,{kind,form:value.lemma,surface,meaning:value.meaning,explanation:value.explanation,connection:value.connection,function:value.function,graphUid:value.graphUid},[whitelistIssue],'chat:'+eventId);continue;}
+    // Vocabulary graph uid must come from the candidates actually shown.
+    if(kind==='vocabulary'&&value.graphUid){
+      const shown=arr(graphCandidates).flatMap(c=>arr(c.senses));
+      const hit=shown.find(x=>x.uid===value.graphUid);
+      if(hit){value.graphSelection='ai-selected';value.graphConfidence='low';value.graphReview='pending';value.graphCandidates=arr(graphCandidates).find(c=>arr(c.senses).some(x=>x.uid===value.graphUid))?.senses||[];}
+      else value.graphUid='';
+    }
     const key=itemKey(value);if(touched.has(key))continue;touched.add(key);
     const item=recordQuestionItem(s,p,value,eventId,'本轮提问：'+reason);if(item)changed++;
   }
@@ -1132,7 +1407,7 @@ function normalizeLearning(x) {
   const kind = normalizeKind(x?.kind,'vocabulary');
   const item = {kind,lemma:isFormKind(kind)?splitFormFunction(x?.lemma).form:str(x?.lemma,120),reading:str(x?.reading,120),pos:isFormKind(kind)?KIND_LABELS[kind]:posName(x?.pos),
     meaning:str(x?.meaning,1000),sense:isFormKind(kind)?'':str(x?.sense,160)||str(x?.meaning,160),legacySense:!isFormKind(kind)&&(x?.legacySense===true||!Object.hasOwn(x||{},'sense')),
-    connection:str(x?.connection,60),function:normalizeFunction(x?.function)||(isFormKind(kind)?splitFormFunction(x?.lemma).function:''),origin:str(x?.origin,60),
+    connection:str(x?.connection,60),function:normalizeFunction(x?.function)||(isFormKind(kind)?splitFormFunction(x?.lemma).function:''),origin:str(x?.origin,60),graphUid:str(x?.graphUid||x?.graph_uid,120),
     graphMapping:normalizeGraphMapping(x?.graphMapping),
     wordGroupId:str(x?.wordGroupId,200),wordGroupLemma:str(x?.wordGroupLemma,120),wordGroupReading:str(x?.wordGroupReading,120),
     meanings:arr(x?.meanings).filter(v=>typeof v==='string').map(v=>v.slice(0,1000)),explanation:str(x?.explanation,3000),jlpt:/^N[1-5]$/.test(x?.jlpt)?x.jlpt:'',notes:str(x?.notes,100000),
@@ -1166,7 +1441,7 @@ function sanitizeState(raw) {
   s.settings.context=normalizeContextConfig(cfg.context);s.settings.outputPrefs=normalizeOutputPrefs(cfg.outputPrefs);s.settings.decision=normalizeDecisionConfig(cfg.decision);s.settings.codebook=str(cfg.codebook,24000);
   if(cfg.context&&((cfg.context.weakWords===100&&cfg.context.related===20&&cfg.context.reviewGrammar===5&&cfg.context.maxChars===16000)||(cfg.context.weakWords===V15_CONTEXT_DEFAULTS.weakWords&&cfg.context.related===V15_CONTEXT_DEFAULTS.related&&cfg.context.maxChars===V15_CONTEXT_DEFAULTS.maxChars))){const old=s.settings.context;s.settings.context={...CONTEXT_DEFAULTS,historyMessages:old.historyMessages===V15_CONTEXT_DEFAULTS.historyMessages?CONTEXT_DEFAULTS.historyMessages:old.historyMessages,historyChars:old.historyChars===V15_CONTEXT_DEFAULTS.historyChars?CONTEXT_DEFAULTS.historyChars:old.historyChars};}
   s.settings.context.reviewGrammar=0;
-  for (const key of Object.keys(PROMPTS)) if (typeof cfg.prompts?.[key] === 'string') s.settings.prompts[key] = cfg.prompts[key]===OLD_PROMPTS[key]||cfg.prompts[key]===PREVIOUS_PROMPTS[key]||cfg.prompts[key]===V15_PROMPTS[key]||cfg.prompts[key]===V16_PROMPTS[key]||cfg.prompts[key]===V17_PROMPTS[key]||cfg.prompts[key]===V18_PROMPTS[key]||cfg.prompts[key]===V19_PROMPTS[key]||cfg.prompts[key]===V20_PROMPTS[key]?PROMPTS[key]:cfg.prompts[key].slice(0,15000);
+  for (const key of Object.keys(PROMPTS)) if (typeof cfg.prompts?.[key] === 'string') s.settings.prompts[key] = cfg.prompts[key]===OLD_PROMPTS[key]||cfg.prompts[key]===PREVIOUS_PROMPTS[key]||cfg.prompts[key]===V15_PROMPTS[key]||cfg.prompts[key]===V16_PROMPTS[key]||cfg.prompts[key]===V17_PROMPTS[key]||cfg.prompts[key]===V18_PROMPTS[key]||cfg.prompts[key]===V19_PROMPTS[key]||cfg.prompts[key]===V20_PROMPTS[key]||cfg.prompts[key]===V21_PROMPTS[key]?PROMPTS[key]:cfg.prompts[key].slice(0,15000);
   s.learning = arr(raw.learning).slice(0,50000).map(normalizeLearning).filter(x=>x.lemma && hasLetters(x.lemma));
   s.learningArchive=arr(raw.learningArchive).filter(x=>x?.record?.lemma).map(x=>({id:str(x.id,600)||uid(),at:str(x.at,40)||now(),record:normalizeLearning(x.record)}));
   s.materials = arr(raw.materials).slice(0,5000).map(p => {
@@ -1704,7 +1979,7 @@ function chatLearningScope(p,thread,question){
   const meaningful=p.sentences.filter(x=>hasLetters(x.text)),i=meaningful.findIndex(x=>x.id===context.sentence_id),chosen=i>=0?meaningful.slice(Math.max(0,i-1),i+2):[];
   return {text:chosen.length?chosen.map(x=>x.text).join('\n'):context.selected_sentence,sentenceIds:chosen.map(x=>x.id),learningText:context.selected_sentence,learningSentenceIds:context.sentence_id?[context.sentence_id]:[],full:false,context};
 }
-async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true,graphCandidates=null,graphRows=null}={}){
+async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,signal,save=async()=>{},onProgress=()=>{},wait=abortableTtsDelay,requireRuby=false,requireGrammar=true,graphCandidates=null,grammarCandidates=null,graphRows=null}={}){
   let pending=[...sentenceIds],feedback=[];const accepted=[],errors=new Map(),auditCandidates=new Map();
   for(let attempt=1;attempt<=3&&pending.length;attempt++){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
@@ -1717,7 +1992,7 @@ async function analyzeBatch(s,p,sentenceIds,{request,config=s.settings.context,s
     for(const id of pending){try{
       if(failure)throw failure;
       if(response.sentences.filter(x=>x?.id===id).length!==1)throw new Error('每个待分析句子必须返回且只能返回一次原样 id。');
-      applyAnalysis(s,p,pending.length===sentenceIds.length?response:{...response,summary:''},[id],{refs:context.refs,requireComplete:true,requireRuby,requireGrammar,graphCandidates});accepted.push(id);errors.delete(id);
+      applyAnalysis(s,p,pending.length===sentenceIds.length?response:{...response,summary:''},[id],{refs:context.refs,requireComplete:true,requireRuby,requireGrammar,graphCandidates:typeof graphCandidates==='function'?graphCandidates(text):graphCandidates,grammarCandidates:typeof grammarCandidates==='function'?grammarCandidates(text):grammarCandidates});accepted.push(id);errors.delete(id);
     }catch(error){errors.set(id,error.message);if(error.formAudit)auditCandidates.set(id,error.formAudit);next.push(id);feedback.push({id,problem:str(error.message,300)});}}
     pending=next;await save();if(pending.length&&attempt<3)await wait(Math.max(500*attempt,retrySeconds(failure?.retryAfter)*1000),signal);
   }
@@ -2081,7 +2356,7 @@ function parseDecisionDepth(data,minConfidence=.85){const row=data?.answers?.dep
 const Core={APP_ID,VERSION,PROMPTS,STATUS,freshState,makeMaterial,splitSentences,alignTokens,itemKey,findLearning,upsertLearning,creditSentence,markComplete,applyAnalysis,deleteMaterials,applyLearningUpdates,materialItems,stats,sanitizeState,mergeBackup,backupObject,buildReviewHTML,demoMaterial,estimateWords,countSentence,hasLetters,esc,dictionaryLinks,pickJapaneseVoice,speechChunks,chatHistory,cleanPassageHTML,tokenItem};
 Object.assign(Core,{grammarPatterns,grammarPatternMatches,grammarReferenceCompatible,grammarSupportIssues,FORM_KINDS,KIND_LABELS,FORM_UPOS,isFormKind,normalizeKind,normalizeForm,convertFormSlots,normalizeConnection,inferFormKind,validateFormKind,FORM_FUNCTIONS,normalizeFunction,splitFormFunction,addFormAudit,confirmFormAudit,rejectFormAudit,normalizeFormAudit});
 Object.assign(Core,{needsReadingReview,orderChatReplies,entryChatQuestions,questionForEvidence});
-Object.assign(Core,{senseReviewItems,acceptSenseReview,replaceSense,normalizeGraphCandidates,normalizeGraphMapping});
+Object.assign(Core,{senseReviewItems,acceptSenseReview,replaceSense,normalizeGraphCandidates,normalizeGraphMapping,graphSurfaceWindows,graphCandidateScore,selectGraphCandidates,compactGraphContext,grammarCandidateTails,grammarTailVariants,grammarTriggerRegex,grammarCandidateForms,grammarFormMatchesCandidate,matchGrammarCandidates,compactGrammarContext,grammarWhitelistIssue,grammarVariantText,grammarExpandedText,grammarEditDistance,GRAMMAR_WHITELIST_RULES});
 Object.assign(Core,{setOutputAttemptStatus,assertDifferentOutputTask,continueReadingMaterial,OUTPUT_DEFAULTS,OUTPUT_TYPES,OUTPUT_VERDICTS,normalizeOutputPrefs,normalizeOutputData,mergeOutputData,outputStore,outputAttempts,outputStats,outputAbility,effectiveOutputDifficulty,outputCandidates,makeOutputTask,revealOutputHint,createOutputAttempt,parseOutputReview,applyOutputReview,disputeOutputReview,outputReviewPayload,readingOutputContext,createStarterOutput});
 Object.assign(Core,{displayRubyParts,annotationRubyIssues,grammarSourceSurface,isLearningSuppressed,learningRemoval,removeLearningRecords,restoreLearningRecord,repairLearningIdentities,auditLearningRecords,resetLearningData});
 Object.assign(Core,{inflectedForms,matchesPassage,setContextEnabled,aiTarget,sameWordFamily,normalizeCounterParts,recalculateCounters,mergeSenseRecords,senseMergePreview,duplicateSenseCandidates,normalizeSenseMergeSuggestions,assignAnnotationSense,restoreSenseAssignments,reviewState,gradeFlashcard,flashcardQueue});
